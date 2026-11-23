@@ -26,6 +26,10 @@ One file, one Streamlit dashboard. Replaces:
                                       grade (edge, entry, price, odds), strikes, plan, log in data/grader_log.csv
     MACD strategies                -> Stocks > Screener: six MACD setups (Appel, Elder, Spiroglou's MACD-V) with the
                                       weekly tide, regime fit, per-name plan, event study and a guide
+    Player card                    -> Stocks > Player card: one stock's baseball card. Team, stage and style; Savant
+                                      percentile bars against your list; the persistence block (AR(1) of returns,
+                                      snap-back half-life, VR(5), Hurst, what followed its own 2-sigma stretches) to
+                                      pair with the mean-reversion alphas; season lines; splits; its ledger record
     Leveraged funds                -> Stocks > Leveraged: daily 2x/3x and inverse ETFs/ETNs parsed from fund names
                                       (Massive refresh, a built-in list, or a CSV); the fund per name and per sector,
                                       the plan in the fund, variance drag, a tracking check; a line on Brief cards
@@ -30621,6 +30625,567 @@ def render_lev(cfg, ab: Optional[Dict[str, Any]], bars: Dict[str, pd.DataFrame],
         st.markdown(LEV_GUIDE)
 
 
+# ══════════════════════════════════════════════════════════════════
+#  PLAYER CARD  (Stocks > Player card)
+#  One stock's card, the way a baseball card reads a player: who it is (team = theme and industry, position = its
+#  Weinstein stage, style = how it moves day to day), its stats ranked against the rest of the list in Savant's
+#  percentile bars, its season lines on the back, and its splits. The centrepiece is the persistence block, which
+#  goes with the lab's mean-reversion alphas (#4, #24, #30): those say the name is oversold today; these say whether
+#  this name has actually tended to snap back.
+#    - AR(1) of daily returns: r_t = a + phi r_(t-1) + e. phi < 0: a down day tends to follow an up day (short-term
+#      reversal, Lehmann 1990 / Lo & MacKinlay 1990 for the cross-section); phi > 0: days continue. Newey-West t.
+#    - The stretch: z = (close - 20-day mean) / 20-day standard deviation (a Bollinger z). Its AR(1) phi_z gives the
+#      half-life of a stretch, -ln 2 / ln phi_z sessions (the Ornstein-Uhlenbeck reading in Chan's *Algorithmic
+#      Trading*, 2013). Part of any reversion here is mechanical (the mean moves toward price), so compare names, not
+#      the number on its own.
+#    - Variance ratio VR(5) = var(5-day returns) / (5 var(1-day returns)) with the Lo-MacKinlay (1988)
+#      heteroskedasticity-robust z: under 1 = mean-reverting over a week, over 1 = trending.
+#    - Hurst exponent from how the spread of log-price changes grows with the lag (2 to 20 sessions): 0.5 = random
+#      walk, under = reverting, over = trending.
+#    - What happened after this name's own stretches (z under -2 or over +2): the next 1, 5 and 10 sessions against
+#      any day's, so the card shows the reversion in returns, not just in a coefficient.
+# ══════════════════════════════════════════════════════════════════
+PC_LOOK = 252                          # the card's window: the last year of sessions
+PC_Z_N, PC_Z_THR = 20, 2.0             # the stretch: 20-day Bollinger z; a stretch is |z| >= 2
+PC_HS = (1, 5, 10)                     # forward sessions read after a stretch
+PC_HURST_LAGS = tuple(range(2, 21))
+PC_VR_Q = 5
+PC_NW_LAGS = 5
+PC_STYLE_PHI, PC_STYLE_VR = 0.05, 0.15  # the style label: |phi| >= 0.05 with |t| >= 2, or VR(5) off 1 by 0.15+
+PC_STATS = [   # group, column, label, how to rank (+1 = higher is the high percentile, -1 = lower is), what it means
+    ("Momentum", "rs_rating", "RS rating", 1, "0.4 C/C63 + 0.2 C/C126 + 0.2 C/C189 + 0.2 C/C252, ranked"),
+    ("Momentum", "mom_12_1", "12-1 month", 1, "the year's return, skipping the last month (AQR)"),
+    ("Momentum", "r3m_spy", "3 months vs SPY", 1, "the last 63 sessions' return less SPY's"),
+    ("Momentum", "off_hi", "Off 52-week high", 1, "close / the year's highest high - 1"),
+    ("Mean reversion", "rev_ar1", "Day-to-day reversal", -1, "the AR(1) of daily returns: high = more reversal"),
+    ("Mean reversion", "hl_z", "Snap-back speed", -1, "half-life of a 20-day stretch: high = faster"),
+    ("Mean reversion", "vr5", "Weekly reversion", -1, "variance ratio over 5 sessions: high = more reverting"),
+    ("Mean reversion", "hurst", "Choppiness", -1, "Hurst exponent: high percentile = lower Hurst = choppier"),
+    ("Volatility", "adr", "Daily range", 1, "20-day average of high / low - 1"),
+    ("Volatility", "beta", "Beta", 1, "a year of daily returns"),
+    ("Volume", "dv_m", "Dollar volume", 1, "20-day average close x volume"),
+    ("Volume", "ud_vol", "Up / down volume", 1, "50 sessions: volume on up days over volume on down days"),
+]
+
+
+def pc_ar1(x: np.ndarray, lags: int = PC_NW_LAGS) -> Dict[str, float]:
+    """OLS of x_t on x_(t-1) with a Newey-West (Bartlett) standard error on the slope."""
+    x = np.asarray(x, float)
+    y, z = x[1:], x[:-1]
+    m = np.isfinite(y) & np.isfinite(z)
+    y, z = y[m], z[m]
+    n = len(y)
+    if n < 30:
+        return {"phi": np.nan, "a": np.nan, "se": np.nan, "t": np.nan, "n": n}
+    zc = z - z.mean()
+    sxx = float((zc * zc).sum())
+    if sxx <= 0:
+        return {"phi": np.nan, "a": np.nan, "se": np.nan, "t": np.nan, "n": n}
+    phi = float((zc * (y - y.mean())).sum() / sxx)
+    a = float(y.mean() - phi * z.mean())
+    u = zc * (y - a - phi * z)
+    S = float((u * u).sum())
+    for l_ in range(1, min(lags, n - 1) + 1):
+        S += 2 * (1 - l_ / (lags + 1)) * float((u[l_:] * u[:-l_]).sum())
+    se = np.sqrt(max(S, 0.0)) / sxx
+    return {"phi": phi, "a": a, "se": float(se), "t": phi / se if se > 0 else np.nan, "n": n}
+
+
+def pc_half_life(phi: float) -> float:
+    """Sessions for half of a deviation to fade under an AR(1) with coefficient phi: -ln 2 / ln phi. Infinite for
+    phi >= 1 (no pull back); under one session for phi <= 0 (it flips sign the next day)."""
+    if not np.isfinite(phi):
+        return np.nan
+    if phi >= 1:
+        return np.inf
+    if phi <= 0:
+        return 0.0
+    return float(-np.log(2) / np.log(phi))
+
+
+def pc_stretch(c: pd.Series, n: int = PC_Z_N) -> pd.Series:
+    m, s = c.rolling(n, min_periods=n).mean(), c.rolling(n, min_periods=n).std()
+    return (c - m) / s.where(s > 0)
+
+
+def pc_hurst(logp: np.ndarray, lags: Sequence[int] = PC_HURST_LAGS) -> float:
+    """Hurst exponent from the scaling of the spread of lagged log-price changes: std(p_(t+l) - p_t) ~ l^H."""
+    p = np.asarray(logp, float)
+    p = p[np.isfinite(p)]
+    if len(p) < max(lags) * 4:
+        return np.nan
+    tau = np.array([np.std(p[l_:] - p[:-l_]) for l_ in lags])
+    ok = tau > 0
+    if ok.sum() < 3:
+        return np.nan
+    return float(np.polyfit(np.log(np.asarray(lags, float)[ok]), np.log(tau[ok]), 1)[0])
+
+
+def pc_vr(r: np.ndarray, q: int = PC_VR_Q) -> Dict[str, float]:
+    """Lo-MacKinlay (1988) variance ratio with overlapping q-sums and the heteroskedasticity-robust z*."""
+    r = np.asarray(r, float)
+    r = r[np.isfinite(r)]
+    n = len(r)
+    if n < q * 10:
+        return {"vr": np.nan, "z": np.nan, "n": n}
+    mu = r.mean()
+    d = r - mu
+    ss = float((d * d).sum())
+    var1 = ss / (n - 1)
+    rq = np.convolve(r, np.ones(q), "valid")
+    m_ = q * (n - q + 1) * (1 - q / n)
+    varq = float(((rq - q * mu) ** 2).sum()) / m_
+    vr = varq / var1 if var1 > 0 else np.nan
+    theta = 0.0
+    for j in range(1, q):
+        delta = n * float((d[j:] ** 2 * d[:-j] ** 2).sum()) / ss ** 2
+        theta += (2 * (q - j) / q) ** 2 * delta
+    z = np.sqrt(n) * (vr - 1) / np.sqrt(theta) if theta > 0 else np.nan
+    return {"vr": vr, "z": float(z), "n": n}
+
+
+def pc_cond_fwd(c: pd.Series, z: pd.Series, thr: float = PC_Z_THR, hs: Sequence[int] = PC_HS,
+                cooldown: int = 5) -> pd.DataFrame:
+    """After the name's own stretches (the first close with z <= -thr, or >= +thr, then cooldown sessions), the
+    average next-h-session return, against every day's, with a t on the difference and the share that went up."""
+    rows = []
+    for side, cond in ((f"z <= -{thr:g}", z <= -thr), (f"z >= +{thr:g}", z >= thr)):
+        ev = cond.fillna(False).to_numpy()
+        keep = np.zeros(len(ev), bool)
+        last = -10 ** 9
+        for i in np.flatnonzero(ev):
+            if i - last > cooldown:
+                keep[i] = True
+                last = i
+        for h in hs:
+            fwd = (c.shift(-h) / c - 1).to_numpy()
+            base = fwd[np.isfinite(fwd)]
+            x = fwd[keep & np.isfinite(fwd)]
+            if len(x) < 3 or len(base) < 30:
+                rows.append({"case": side, "h": h, "n": int(len(x)), "mean": np.nan, "base": np.nan, "edge": np.nan,
+                             "t": np.nan, "up": np.nan})
+                continue
+            edge = float(x.mean() - base.mean())
+            se = float(x.std(ddof=1) / np.sqrt(len(x))) if len(x) > 1 else np.nan
+            rows.append({"case": side, "h": h, "n": int(len(x)), "mean": float(x.mean()), "base": float(base.mean()),
+                         "edge": edge, "t": edge / se if se and se > 0 else np.nan, "up": float((x > 0).mean())})
+    return pd.DataFrame(rows)
+
+
+def pc_stage(c: pd.Series) -> str:
+    """Weinstein's stage from the 30-week (150-session) average: over a rising one = Stage 2, under a falling one =
+    Stage 4, else Stage 1 or 3."""
+    s = c.rolling(150, min_periods=150).mean()
+    if len(s.dropna()) < 21:
+        return "n/a"
+    up, rising = c.iloc[-1] > s.iloc[-1], s.iloc[-1] > s.iloc[-21]
+    return "Stage 2 (uptrend)" if up and rising else ("Stage 4 (downtrend)" if not up and not rising else "Stage 1 or 3 (basing / topping)")
+
+
+def pc_style(ar: Dict[str, float], vr: Dict[str, float]) -> str:
+    phi, t, v = ar.get("phi", np.nan), ar.get("t", np.nan), vr.get("vr", np.nan)
+    rev = (np.isfinite(phi) and phi <= -PC_STYLE_PHI and np.isfinite(t) and t <= -2) or (np.isfinite(v) and v <= 1 - PC_STYLE_VR)
+    mom = (np.isfinite(phi) and phi >= PC_STYLE_PHI and np.isfinite(t) and t >= 2) or (np.isfinite(v) and v >= 1 + PC_STYLE_VR)
+    if rev and not mom:
+        return "MEAN-REVERTER"
+    if mom and not rev:
+        return "TRENDER"
+    return "RANDOM WALKER"
+
+
+def pc_universe(P: Dict[str, pd.DataFrame], spy: Optional[pd.Series], look: int = PC_LOOK) -> pd.DataFrame:
+    """The card's stats for every name on the list (last `look` sessions), so each can be ranked."""
+    c = P["close"].astype(float)
+    h, l, v = P["high"].astype(float), P["low"].astype(float), P["volume"].astype(float)
+    r = c.pct_change(fill_method=None)
+    rr = r.iloc[-look:]
+    out = pd.DataFrame(index=c.columns)
+
+    def ar1_cols(X: pd.DataFrame) -> pd.Series:
+        a, b = X.iloc[1:].to_numpy(float), X.iloc[:-1].to_numpy(float)
+        m = np.isfinite(a) & np.isfinite(b)
+        cnt = m.sum(axis=0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ma = np.where(m, a, 0).sum(0) / cnt
+            mb = np.where(m, b, 0).sum(0) / cnt
+            bc = np.where(m, b - mb, 0)
+            phi = (bc * np.where(m, a - ma, 0)).sum(0) / (bc * bc).sum(0)
+        return pd.Series(np.where(cnt >= 60, phi, np.nan), index=X.columns)
+    out["ar1"] = ar1_cols(rr)
+    out["rev_ar1"] = out["ar1"]
+    z = pc_stretch(c).iloc[-look:]                      # vectorised over the columns
+    out["ar1_z"] = ar1_cols(z)
+    out["hl_z"] = out["ar1_z"].map(pc_half_life).replace(np.inf, 999.0)
+    rq = rr.rolling(PC_VR_Q, min_periods=PC_VR_Q).sum()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out["vr5"] = rq.var() / (PC_VR_Q * rr.var())
+    lp = np.log(c.iloc[-look:])
+    taus = np.vstack([lp.diff(l_).std().to_numpy(float) for l_ in PC_HURST_LAGS])
+    X = np.log(np.asarray(PC_HURST_LAGS, float))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        Y = np.log(taus)
+        xc = X - X.mean()
+        out["hurst"] = (xc[:, None] * (Y - np.nanmean(Y, axis=0))).sum(0) / (xc * xc).sum()
+        raw = (0.4 * c / c.shift(63) + 0.2 * c / c.shift(126) + 0.2 * c / c.shift(189) + 0.2 * c / c.shift(252)).iloc[-1]
+    out["rs_raw"] = raw
+    out["rs_rating"] = (raw.rank(pct=True) * 98 + 1).round()
+    if len(c) > 252:
+        out["mom_12_1"] = c.iloc[-22] / c.iloc[-253] - 1
+    out["r3m"] = c.iloc[-1] / c.iloc[-64] - 1 if len(c) > 64 else np.nan
+    sp = spy.reindex(c.index).ffill() if spy is not None else None
+    out["r3m_spy"] = out["r3m"] - (float(sp.iloc[-1] / sp.iloc[-64] - 1) if sp is not None and len(sp) > 64 else 0.0)
+    out["off_hi"] = c.iloc[-1] / h.iloc[-252:].max() - 1
+    out["adr"] = (h / l - 1).iloc[-20:].mean() * 100
+    out["rv20"] = np.log(c).diff().iloc[-20:].std() * np.sqrt(252)
+    if sp is not None:
+        rs_ = sp.pct_change().iloc[-look:]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out["beta"] = rr.apply(lambda col: col.cov(rs_)) / rs_.var()
+    else:
+        out["beta"] = np.nan
+    out["dv_m"] = (c * v).iloc[-20:].mean() / 1e6
+    upd = r.iloc[-50:] > 0
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out["ud_vol"] = v.iloc[-50:].where(upd).sum() / v.iloc[-50:].where(r.iloc[-50:] < 0).sum().replace(0, np.nan)
+    return out
+
+
+def pc_percentiles(U: pd.DataFrame) -> pd.DataFrame:
+    """Each card stat as a 0-100 percentile across the list, ranked the way PC_STATS says (100 = the most)."""
+    out = pd.DataFrame(index=U.index)
+    for _, col, _, sign, _ in PC_STATS:
+        if col in U:
+            x = U[col].astype(float) * sign
+            out[col] = x.rank(pct=True) * 100
+    return out
+
+
+def pc_seasons(c: pd.Series, spy: Optional[pd.Series]) -> pd.DataFrame:
+    """The back of the card: one line per calendar year and a career line."""
+    c = c.dropna()
+    r = c.pct_change()
+    s50 = c.rolling(50, min_periods=50).mean()
+    sp = spy.reindex(c.index).ffill() if spy is not None else None
+    rows = []
+    groups = [(str(y), c.index.year == y) for y in sorted(set(c.index.year))] + [("Career", np.ones(len(c), bool))]
+    for lab, m in groups:
+        cc = c[m]
+        if len(cc) < 20:
+            continue
+        rv = r[m].dropna()
+        first = c.index.get_loc(cc.index[0])
+        start = c.iloc[first - 1] if first > 0 else cc.iloc[0]
+        ret = float(cc.iloc[-1] / start - 1)
+        dd = float((cc / cc.cummax() - 1).min())
+        ar = pc_ar1(rv.to_numpy())
+        spr = np.nan
+        if sp is not None:
+            ss = sp[m]
+            s0 = sp.iloc[first - 1] if first > 0 else ss.iloc[0]
+            spr = float(ss.iloc[-1] / s0 - 1)
+        above = (cc > s50[m])[s50[m].notna()]
+        rows.append({"season": lab, "sessions": int(len(cc)), "return": ret, "vs_spy": ret - spr if np.isfinite(spr) else np.nan,
+                     "best_day": float(rv.max()), "worst_day": float(rv.min()), "max_dd": dd,
+                     "vol": float(rv.std() * np.sqrt(252)), "ar1": ar["phi"], "ar1_t": ar["t"],
+                     "hurst": pc_hurst(np.log(cc.to_numpy())), "above_50d": float(above.mean()) if len(above) else np.nan,
+                     "up_days": float((rv > 0).mean())})
+    return pd.DataFrame(rows)
+
+
+def pc_splits(o: pd.Series, c: pd.Series, spy: Optional[pd.Series], look: int = PC_LOOK * 3) -> Dict[str, Any]:
+    """Splits over the last few years: SPY up and down days (capture), weekday, month of year, and the day after a
+    gap up of 3%+."""
+    c, o = c.dropna().iloc[-look - 1:], o.reindex(c.index).iloc[-look - 1:]
+    r = c.pct_change().iloc[1:]
+    out: Dict[str, Any] = {}
+    if spy is not None:
+        rs = spy.reindex(c.index).ffill().pct_change().iloc[1:]
+        upm, dnm = rs > 0, rs < 0
+        out["up_capture"] = float(r[upm].mean() / rs[upm].mean()) if upm.any() and rs[upm].mean() else np.nan
+        out["down_capture"] = float(r[dnm].mean() / rs[dnm].mean()) if dnm.any() and rs[dnm].mean() else np.nan
+        out["up_day"], out["down_day"] = float(r[upm].mean()), float(r[dnm].mean())
+        out["corr"] = float(r.corr(rs))
+    wd = r.groupby(r.index.dayofweek).agg(["mean", "count"])
+    days_ = {0: "Mon", 1: "Tue", 2: "Wed", 3: "Thu", 4: "Fri", 5: "Sat", 6: "Sun"}
+    out["weekday"] = pd.DataFrame({"day": [days_[int(k)] for k in wd.index],
+                                   "mean": wd["mean"].to_numpy(), "n": wd["count"].to_numpy()})
+    mr = c.resample("ME").last().pct_change().dropna() if hasattr(c, "resample") else pd.Series(dtype=float)
+    mm = mr.groupby(mr.index.month).agg(["mean", "count"])
+    out["month"] = pd.DataFrame({"month": [date(2000, int(k), 1).strftime("%b") for k in mm.index], "mean": mm["mean"].to_numpy(),
+                                 "n": mm["count"].to_numpy()})
+    gap = (o / c.shift(1) - 1).iloc[1:]
+    nxt = r.shift(-1)
+    same_day = (c / o - 1).iloc[1:]
+    gm = gap >= 0.03
+    out["gaps"] = {"n": int(gm.sum()), "same_day": float(same_day[gm].mean()) if gm.any() else np.nan,
+                   "next_day": float(nxt[gm].mean()) if gm.any() else np.nan, "held": float((same_day[gm] > 0).mean()) if gm.any() else np.nan}
+    return out
+
+
+def pc_card(c: pd.Series, o: pd.Series, spy: Optional[pd.Series], look: int = PC_LOOK) -> Dict[str, Any]:
+    """The persistence block and the rest of one name's card, from its own bars."""
+    c = c.dropna()
+    r = c.pct_change()
+    rw = r.iloc[-look:].to_numpy()
+    z = pc_stretch(c)
+    ar = pc_ar1(rw)
+    ar_full = pc_ar1(r.to_numpy())
+    arz = pc_ar1(z.iloc[-look:].to_numpy())
+    vr = pc_vr(rw, PC_VR_Q)
+    vr10 = pc_vr(rw, 10)
+    roll = r.rolling(126, min_periods=100).apply(lambda x: pc_ar1(x, 0)["phi"], raw=True)
+    return {"ar": ar, "ar_full": ar_full, "ar_z": arz, "half_life": pc_half_life(arz["phi"]), "vr": vr, "vr10": vr10,
+            "hurst": pc_hurst(np.log(c.iloc[-look:].to_numpy())), "z_now": float(z.iloc[-1]) if len(z.dropna()) else np.nan,
+            "z": z, "fwd": pc_cond_fwd(c, z), "roll_ar1": roll, "stage": pc_stage(c), "style": pc_style(ar, vr),
+            "seasons": pc_seasons(c, spy), "splits": pc_splits(o, c, spy)}
+
+
+def savant_bars(d: pd.DataFrame, title: str):
+    """Savant's percentile bars for any table with skill, score (0-100) and detail."""
+    d = d.dropna(subset=["score"]).copy()
+    if not len(d):
+        return None
+    d["lbl"] = d["score"].round().astype(int).astype(str)
+    order = list(d["skill"])
+    y = alt.Y("skill:N", sort=order, title=None, axis=alt.Axis(labelLimit=320, labelFontSize=12))
+    col = alt.Color("score:Q", scale=alt.Scale(domain=[0, 50, 100], range=["#3661ad", "#b9b9b9", "#d22d49"]), legend=None)
+    track = alt.Chart(d.assign(a=0, b=100)).mark_rule(strokeWidth=6, color="#2a2a33", strokeCap="round").encode(
+        x=alt.X("a:Q", title=None, scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(values=[0, 50, 100])), x2="b:Q", y=y)
+    fill = alt.Chart(d.assign(a=0)).mark_rule(strokeWidth=6, strokeCap="round").encode(x="a:Q", x2="score:Q", y=y, color=col)
+    dot = alt.Chart(d).mark_circle(size=620, opacity=1, stroke="#09090e", strokeWidth=1.5).encode(
+        x="score:Q", y=y, color=col, tooltip=["skill", alt.Tooltip("score:Q", format=".0f"), "detail", "value"])
+    txt = alt.Chart(d).mark_text(fontSize=11, fontWeight="bold", color="#ffffff").encode(x="score:Q", y=y, text="lbl:N")
+    return alt.layer(track, fill, dot, txt).properties(title=title)
+
+
+PC_GUIDE = f"""
+**What it is.** One stock's card. The front says who it is: its team (theme and industry), its position (Weinstein
+stage from the 30-week average) and its style (how it moves day to day). Its stats are ranked against the rest of your
+list in Savant's percentile bars: red = high, blue = low, grey = middle. The back has its season lines, and below
+them its splits.
+
+**The persistence block (goes with the mean-reversion alphas).** The lab's mean-reversion alphas (#4, #24, #30)
+say whether a name is oversold or overbought today. These stats say whether *this* name has tended to snap back.
+- **AR(1) of daily returns (phi).** Today's return regressed on yesterday's. Negative: a down day tends to be followed
+  by an up day (reversal); positive: days continue. Most stocks sit within ±0.1. The t uses Newey-West errors; |t| ≥ 2
+  is the bar for calling it real.
+- **Snap-back half-life.** The stretch is z = (close - 20-day mean) / 20-day standard deviation. Its own AR(1) phi gives
+  the half-life of a stretch, -ln 2 / ln phi sessions (the Ornstein-Uhlenbeck reading in Chan's *Algorithmic
+  Trading*). Part of this is mechanical, because the 20-day mean moves toward price, so read it against other names
+  (the percentile), not on its own.
+- **Variance ratio VR(5).** The variance of 5-day returns over 5 x the variance of daily returns (Lo & MacKinlay 1988,
+  with their robust z). Under 1 = reverting over a week; over 1 = trending.
+- **Hurst exponent.** How fast the spread of price changes grows with the lag (2 to 20 sessions). 0.5 = random walk,
+  lower = choppy and reverting, higher = trending.
+- **After its own stretches.** Every first close with z ≤ -{PC_Z_THR:g} (or ≥ +{PC_Z_THR:g}, with a {5}-session
+  cooldown): the average next 1, 5 and 10 sessions, against any day's on the same name. This is the reversion in
+  returns rather than in a coefficient. The t is on the difference; few events means a wide guess.
+
+**Style.** MEAN-REVERTER when the AR(1) is -{PC_STYLE_PHI:g} or lower with t ≤ -2, or VR(5) is under
+{1 - PC_STYLE_VR:.2f}. TRENDER is the mirror image. Otherwise RANDOM WALKER: most liquid stocks are, day to day,
+which is why their momentum shows up over months (the RS rating, 12-1), not days.
+
+**The back of the card.** One line per calendar year and a career line: return, return against SPY, best and worst
+day, worst drawdown, volatility, the season's AR(1) and Hurst, the share of days over the 50-day average and the share
+of up days.
+
+**Splits.**
+- Up and down capture: the name's average move on SPY's up and down days, over SPY's.
+- Weekday and month-of-year averages. These are thin: a few years means a handful of Januaries.
+- The day after a 3%+ gap up: did it hold the open, and what came next.
+"""
+
+
+def render_pc(cfg, uni: pd.DataFrame, ab: Optional[Dict[str, Any]], bars: Dict[str, pd.DataFrame],
+              bench_bars: Dict[str, pd.DataFrame]) -> None:
+    ss = st.session_state
+    P_ = st.column_config.NumberColumn
+    sec("Player card: one stock's stats, ranked against your list")
+    if ab is None:
+        warnbox("Needs the universe's daily bars (at least 10 names).")
+        return
+    P = ab["P"]
+    names = sorted(P["close"].columns)
+    spy = bench_bars["SPY"]["close"] if "SPY" in bench_bars else None
+    pref = [t for t in (ss.get("screener_names") or []) if t in names]
+    ss.setdefault("pc_pick", pref[0] if pref else names[0])
+    c = st.columns([1.2, 1, 2.6])
+    pick = c[0].selectbox("Stock", names, key="pc_pick")
+    other = c[1].text_input("or any ticker", key="pc_other", help="Fetched on demand; ranked against your list.").strip().upper()
+    t = other or pick
+    if t in P["close"].columns:
+        cl, op, hi, lo, vo = (P[k][t] for k in ("close", "open", "high", "low", "volume"))
+    else:
+        got, _ = get_bars([t], UNIVERSE_DAYS, cfg["source"], cfg["key"], cfg["drop_partial"])
+        if t not in got:
+            warnbox(f"No bars for {t} from {cfg['source']}.")
+            return
+        df_ = got[t]
+        cl, op, hi, lo, vo = (df_[k] for k in ("close", "open", "high", "low", "volume"))
+    cl = cl.dropna()
+    if len(cl) < PC_LOOK + 30:
+        warnbox(f"{t} has {len(cl)} sessions; the card needs about {PC_LOOK + 30}.")
+        return
+    U = memo(("pc_universe", str(ab["asof"]), P["close"].shape, str(spy.index[-1]) if spy is not None else ""),
+             lambda: pc_universe(P, spy))
+    if t not in U.index:                                   # a ticker from outside the list: add its own row to rank it
+        Q = {k: pd.concat([P[k], s_.rename(t)], axis=1) for k, s_ in (("close", cl), ("high", hi), ("low", lo), ("volume", vo))}
+        U = pd.concat([U, pc_universe({k: Q[k].iloc[-(PC_LOOK + 260):] for k in Q}, spy).loc[[t]]])
+    PCt = pc_percentiles(U)
+    K = memo(("pc_card", t, str(cl.index[-1]), len(cl)), lambda: pc_card(cl, op, spy))
+    u = U.loc[t]
+    info = uni.set_index("ticker").loc[t] if "ticker" in uni and t in set(uni["ticker"]) else pd.Series(dtype=object)
+    team = " · ".join(x for x in (str(info.get("theme", "") or ""), str(info.get("industry", "") or "")) if x and x != "nan") or "free agent (not on your list)"
+    nm = str(info.get("name", "") or "")
+    chg = float(cl.iloc[-1] / cl.iloc[-2] - 1)
+    lo52, hi52 = float(lo.iloc[-252:].min()), float(hi.iloc[-252:].max())
+    pos52 = (float(cl.iloc[-1]) - lo52) / (hi52 - lo52) if hi52 > lo52 else np.nan
+    style_c = {"MEAN-REVERTER": C_BLUE, "TRENDER": C_ACCENT, "RANDOM WALKER": C_MUTED}.get(K["style"], C_MUTED)
+    head = (f"<div style='border:1px solid {C_ACCENT};border-radius:10px;padding:14px 18px;margin:4px 0 10px 0;"
+            f"background:linear-gradient(135deg,rgba(245,166,35,0.08),rgba(9,9,14,0))'>"
+            f"<div style='display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px'>"
+            f"<div><span style='font-size:2.1rem;font-weight:800;letter-spacing:.06em;color:var(--text)'>{_esc(t)}</span>"
+            f"<span style='margin-left:12px;color:var(--muted)'>{_esc(nm)}</span></div>"
+            f"<div style='font-size:1.4rem;font-weight:700;color:var(--text)'>{float(cl.iloc[-1]):,.2f} "
+            f"<span style='font-size:1rem;color:{C_GREEN if chg >= 0 else C_RED}'>{chg:+.2%}</span></div></div>"
+            f"<div style='margin-top:6px;color:var(--muted)'>Team: <b style='color:var(--text)'>{_esc(team)}</b>"
+            f" &nbsp;·&nbsp; Position: <b style='color:var(--text)'>{_esc(K['stage'])}</b>"
+            f" &nbsp;·&nbsp; Style: <b style='color:{style_c}'>{_esc(K['style'])}</b></div>"
+            f"<div style='margin-top:6px;color:var(--muted)'>52-week range {lo52:,.2f} to {hi52:,.2f}: "
+            f"{'' if not np.isfinite(pos52) else f'{pos52:.0%} of the way up'} &nbsp;·&nbsp; card as of {cl.index[-1].date()}</div></div>")
+    md(head)
+    ar, vr = K["ar"], K["vr"]
+    hl = K["half_life"]
+    hl_txt = "never" if hl == np.inf else ("under a day" if hl == 0 else f"{hl:.1f} sessions")
+    kpi_row([kpi_html("RS rating", f"{_n(u.get('rs_rating'), np.nan):.0f}", "IBD formula, ranked on your list"),
+             kpi_html("12-1 month", f"{_n(u.get('mom_12_1'), np.nan):+.0%}", f"3 months vs SPY {_n(u.get('r3m_spy'), np.nan):+.1%}"),
+             kpi_html("Day-to-day AR(1)", f"{_n(ar['phi'], np.nan):+.3f}", f"t {_n(ar['t'], np.nan):+.1f} over {ar['n']} sessions",
+                      "info" if abs(_n(ar["t"], 0)) >= 2 else ""),
+             kpi_html("Snap-back half-life", hl_txt, f"20-day stretch, phi {_n(K['ar_z']['phi'], np.nan):.2f}"),
+             kpi_html("VR(5) / Hurst", f"{_n(vr['vr'], np.nan):.2f} / {_n(K['hurst'], np.nan):.2f}", f"VR z {_n(vr['z'], np.nan):+.1f}"),
+             kpi_html("Stretch today", f"z {_n(K['z_now'], np.nan):+.1f}", "close vs its 20-day mean, in standard deviations",
+                      "warn" if abs(_n(K["z_now"], 0)) >= PC_Z_THR else "")])
+    c1, c2 = st.columns([1, 1])
+    with c1:
+        rows = []
+        for grp, col, lab_, sign, det in PC_STATS:
+            if col in PCt:
+                val = u.get(col)
+                fmt = (f"{_n(val, np.nan):+.3f}" if col in ("rev_ar1",) else f"{_n(val, np.nan):.1f}" if col in ("hl_z",)
+                       else f"{_n(val, np.nan):.2f}" if col in ("vr5", "hurst", "beta", "ud_vol") else f"{_n(val, np.nan):.0f}"
+                       if col in ("rs_rating", "dv_m") else f"{_n(val, np.nan):.1f}%" if col == "adr" else f"{_n(val, np.nan):+.1%}")
+                rows.append({"skill": f"{grp} · {lab_}", "score": _n(PCt.at[t, col], np.nan), "detail": det, "value": fmt})
+        mrv = None
+        try:
+            mrv = float(ab["cats"]["MRV"][t].iloc[-1]) if "MRV" in ab["cats"] and t in ab["cats"]["MRV"].columns else None
+        except Exception:
+            mrv = None
+        if mrv is not None and np.isfinite(mrv):
+            rows.insert(4, {"skill": "Mean reversion · Reversal alphas today", "score": mrv,
+                            "detail": f"high = {AM_CAT_SIDES['MRV'][0]}; low = {AM_CAT_SIDES['MRV'][1]}", "value": f"{mrv:.0f}"})
+        ch = savant_bars(pd.DataFrame(rows), f"{t} against your list ({len(U)} names): percentiles")
+        if ch is not None:
+            show_chart(_alt(ch, 34 * len(rows) + 60))
+        note("Red = high percentile, blue = low. In the mean-reversion rows, high = reverts more than most names; the "
+             "reversal alphas' row is today's reading (high = oversold by those alphas).")
+    with c2:
+        F = K["fwd"]
+        sec("Does it snap back? After its own 2-sigma stretches")
+        if len(F):
+            show_df(F, column_config={"case": st.column_config.TextColumn("after", width="small"), "h": P_("next", format="%d"),
+                                      "n": P_("times", format="%d"), "mean": P_("avg", format="percent"),
+                                      "base": P_("any day", format="percent"), "edge": P_("edge", format="percent"),
+                                      "t": P_("t", format="%+.1f"), "up": P_("up", format="percent")})
+        z_now = _n(K["z_now"], np.nan)
+        if np.isfinite(z_now) and abs(z_now) >= PC_Z_THR and len(F):
+            side = f"z <= -{PC_Z_THR:g}" if z_now < 0 else f"z >= +{PC_Z_THR:g}"
+            f5 = F[(F["case"] == side) & (F["h"] == 5)]
+            if len(f5) and np.isfinite(_n(f5["mean"].iloc[0], np.nan)):
+                note(f"Today it is stretched {'below' if z_now < 0 else 'above'} its 20-day mean (z {z_now:+.1f}). After the last {int(f5['n'].iloc[0])} times, "
+                     f"the next 5 sessions averaged {f5['mean'].iloc[0]:+.1%} against {f5['base'].iloc[0]:+.1%} on any day "
+                     f"(t {_n(f5['t'].iloc[0], np.nan):+.1f}).")
+        else:
+            note(f"Not stretched today (z {z_now:+.1f}); the table is its record when it was.")
+        ra = K["roll_ar1"].dropna().iloc[-756:]
+        if len(ra):
+            g = ra.rename("phi").reset_index()
+            g = g.rename(columns={g.columns[0]: "date"})
+            band = 2 / np.sqrt(126)
+            base_ = alt.Chart(g).mark_line(strokeWidth=1.6, color=C_ACCENT).encode(
+                x=alt.X("date:T", title=None), y=alt.Y("phi:Q", title=None), tooltip=["date:T", alt.Tooltip("phi:Q", format="+.3f")])
+            rules = alt.Chart(pd.DataFrame({"y": [-band, 0.0, band]})).mark_rule(strokeDash=[4, 3], color=C_MUTED).encode(y="y:Q")
+            show_chart(_alt((base_ + rules).properties(title="Day-to-day AR(1), rolling 126 sessions (dashes: ±2 standard errors)"), 220))
+    sec("The back of the card: season by season")
+    S = K["seasons"]
+    if len(S):
+        show_df(S.iloc[::-1], column_config={
+            "season": st.column_config.TextColumn("season"), "sessions": P_(format="%d"), "return": P_(format="percent"),
+            "vs_spy": P_("vs SPY", format="percent"), "best_day": P_("best day", format="percent"), "worst_day": P_("worst day", format="percent"),
+            "max_dd": P_("worst drawdown", format="percent"), "vol": P_("volatility", format="percent"), "ar1": P_("AR(1)", format="%+.3f"),
+            "ar1_t": P_("t", format="%+.1f"), "hurst": P_("Hurst", format="%.2f"), "above_50d": P_("days over 50-day", format="percent"),
+            "up_days": P_("up days", format="percent")})
+    sec("Splits")
+    Sp = K["splits"]
+    c = st.columns([1, 1, 1])
+    with c[0]:
+        kpi_row([kpi_html("Up capture", f"{_n(Sp.get('up_capture'), np.nan):.2f}", f"avg {_n(Sp.get('up_day'), np.nan):+.2%} on SPY up days"),
+                 kpi_html("Down capture", f"{_n(Sp.get('down_capture'), np.nan):.2f}", f"avg {_n(Sp.get('down_day'), np.nan):+.2%} on SPY down days")])
+        g_ = Sp.get("gaps") or {}
+        note(f"Correlation with SPY {_n(Sp.get('corr'), np.nan):.2f}. After a 3%+ gap up ({g_.get('n', 0)} times): the gap day "
+             f"averaged {_n(g_.get('same_day'), np.nan):+.2%} from the open ({_n(g_.get('held'), np.nan):.0%} closed over it) and the "
+             f"next day {_n(g_.get('next_day'), np.nan):+.2%}.")
+    with c[1]:
+        wd = Sp.get("weekday")
+        if wd is not None and len(wd):
+            show_chart(_alt(alt.Chart(wd, title="Average return by weekday").mark_bar().encode(
+                x=alt.X("day:N", sort=["Mon", "Tue", "Wed", "Thu", "Fri"], title=None), y=alt.Y("mean:Q", title=None, axis=alt.Axis(format="%")),
+                color=alt.condition(alt.datum.mean >= 0, alt.value(C_GREEN), alt.value(C_RED)),
+                tooltip=["day", alt.Tooltip("mean:Q", format="+.2%"), "n"]), 200))
+    with c[2]:
+        mo = Sp.get("month")
+        if mo is not None and len(mo):
+            show_chart(_alt(alt.Chart(mo, title="Average month (thin: a few years)").mark_bar().encode(
+                x=alt.X("month:N", sort=[date(2000, k, 1).strftime("%b") for k in range(1, 13)], title=None),
+                y=alt.Y("mean:Q", title=None, axis=alt.Axis(format="%")),
+                color=alt.condition(alt.datum.mean >= 0, alt.value(C_GREEN), alt.value(C_RED)),
+                tooltip=["month", alt.Tooltip("mean:Q", format="+.1%"), "n"]), 200))
+    notes = []
+    try:
+        a_ = aw_block(ab)["snap"]
+        if t in a_.index and a_.at[t, "vw_state"]:
+            vs_ = str(a_.at[t, "vw_setup"] or "")
+            notes.append(f"VWAP: {a_.at[t, 'vw_state'].lower()}" + (f", {vs_[0].lower() + vs_[1:]} {_su_when(a_.at[t, 'vw_setup_age'])}" if vs_ else ""))
+    except Exception:
+        pass
+    try:
+        lm = lev_map(lev_catalog(), [t], lev_prefs())
+        if len(lm) and lm.at[t, "lev_long"]:
+            notes.append(f"leveraged fund {lm.at[t, 'lev_txt']}")
+    except Exception:
+        pass
+    res = ss.get("lg_res")
+    run = (res or {}).get("runs", {}).get("list") if res and not lab_cloud() else None
+    if run is not None and run.get("ev") is not None and len(run["ev"]):
+        ev = run["ev"]
+        mine = ev[(ev["ticker"] == t) & (ev["status"] == 0)]
+        if len(mine):
+            sec("Its record in your Setup ledger")
+            g = mine.groupby("setup").agg(trades=("r", "size"), avg=("r", "mean"), hit=("r", lambda x: float((x > 0).mean())),
+                                          slug=("r", lambda x: float(x[x > 0].mean()) if (x > 0).any() else np.nan),
+                                          best=("r", "max")).reset_index()
+            g["setup"] = g["setup"].map(lambda s_: LG_SETUPS.get(s_, (None, s_))[1])
+            show_df(g.sort_values("trades", ascending=False), column_config={
+                "setup": st.column_config.TextColumn("setup", width="large"), "trades": P_(format="%d"),
+                "avg": P_("avg R", format="%+.2f"), "hit": P_("batting average (win rate)", format="%.3f"),
+                "slug": P_("slugging (avg winning R)", format="%.2f"), "best": P_("best R", format="%+.2f")})
+            note("Batting average = the share of its trades that won, slugging = the average R of the winners. A handful "
+                 "of trades on one name is a small sample: read it as a scouting note, not a projection.")
+    if notes:
+        note("Scouting notes from the rest of the lab: " + "; ".join(notes) + ".")
+    with st.expander("How the player card works"):
+        st.markdown(PC_GUIDE)
+
+
 def lg_chunk(P: Dict[str, pd.DataFrame], spy: Optional[pd.Series], fams: Tuple[str, ...], setting: str,
              prm: Dict[str, Any]) -> Dict[str, Any]:
     """Events, labels and entry features for one block of names. Panels must share one date index."""
@@ -42756,7 +43321,7 @@ def main() -> None:
         M = st.tabs(["Climate", "Narratives", "Narrative charts", "Intermarket", "Mandelbrot", "Price action", "Breadth",
                      "Vol & sentiment", "CMT", "Macro"])
     with top[4]:
-        S = lab_tabs(["Screener", "RS 8-week", "VWAP", "Leveraged", "RS leaders", "Group leaders", "IPO leaders", "Alphas", "Alphas by trade", "Calibration",
+        S = lab_tabs(["Screener", "Player card", "RS 8-week", "VWAP", "Leveraged", "RS leaders", "Group leaders", "IPO leaders", "Alphas", "Alphas by trade", "Calibration",
                      "Setup ledger", "Expectancy & Kelly", "Simulation", "Trade ranker", "Breakout model (ORB)",
                      "30-min pivots", "Process plinko", "Scorecard", "Learned ranker", "Name stack", "Filings & flows", "Quality",
                      "Kelly: stock trades"])
@@ -42896,6 +43461,12 @@ def main() -> None:
     if "Screener" in S:
         with S["Screener"]:
             render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm, vc, clim)
+    if "Player card" in S:
+        with S["Player card"]:
+            try:
+                render_pc(cfg, uni, ab, bars, bench_bars)
+            except Exception as e:
+                warnbox(f"Player card: {type(e).__name__}: {e}")
     if "RS 8-week" in S:
         with S["RS 8-week"]:
             render_rs8(cfg, bars, bench_bars)

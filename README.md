@@ -83,6 +83,12 @@ How the hosted app differs:
   - Macro.
 - **Stocks:**
   - Screener.
+  - **Player card**: one stock's baseball card.
+    - Team, stage and style.
+    - Savant percentile bars against your list.
+    - The persistence block (AR(1), snap-back half-life, VR(5), Hurst, what followed its own 2-sigma stretches), to
+      pair with the mean-reversion alphas.
+    - Season lines and splits.
   - RS 8-week.
   - **VWAP**: Shannon's anchored VWAPs, with the reclaim, pullback and pinch setups.
   - **Leveraged**: daily 2x/3x and inverse funds per name and per sector, the plan in the fund, variance drag and a
