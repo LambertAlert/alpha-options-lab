@@ -660,7 +660,7 @@ def render_trend(cfg, uni_bars: Dict[str, pd.DataFrame], snap: Optional[pd.DataF
     res = st.session_state.get("tr_res")
     if not res or res["T"] is None or not len(res["T"]):
         note("Runs each system on every instrument with its own entries and exits (no target, no time limit), one unit "
-             "per signal, and scores the trades in R the way the Expectancy & Kelly tab scores ledger setups.")
+             "per signal, and scores the trades in R the way the Setup ledger scores its setups.")
         with st.expander("How the systems work"):
             st.markdown(TREND_GUIDE)
         return

@@ -12,8 +12,8 @@ import pandas as pd
 import streamlit as st
 
 from alpha_options_lab import (
-    C_ACCENT, C_BLUE, C_GREEN, C_MUTED, C_RED, IMK_QUAD_PLAY, _alt, _n, imk_setups, kpi_html, kpi_row, lab_cloud,
-    note, sec, show_chart, show_df, warnbox,
+    C_ACCENT, C_BLUE, C_GREEN, C_MUTED, C_RED, IMK_QUAD_PLAY, _alt, _n, kpi_html, kpi_row, note, sec, show_chart,
+    show_df, warnbox,
 )
 
 
@@ -53,8 +53,7 @@ names what should lead (e.g. bonds, the dollar, gold and defensives in a deflati
   buy more and a lot to sell on a shock. UNWINDING = either has dropped sharply in 10 sessions. LIGHT = little left to
   sell. These are proxies from prices, not anyone's actual book.
 
-**4 · Your setups.** Every read is a Setup ledger split (Market > Intermarket in the split list), and the table at
-the end reads the ledger's breakout-type trades (breakouts, tight bases, gaps and episodic pivots) by each state.
+**Your setups.** Every read is recorded on each Setup ledger trade (`python playbook.py nightly` builds the ledger).
 That is the test: if the breakouts' E[R] doesn't change with a read, the read is commentary, not a filter.
 """
 
@@ -76,7 +75,6 @@ def _imk_board_chart(B: pd.DataFrame, title: str):
 
 
 def render_imk(cfg, imk: Optional[Dict[str, Any]], err: Optional[str]) -> None:
-    ss = st.session_state
     P_ = st.column_config.NumberColumn
     sec("Intermarket: what confirms the move, where capital is rotating, where risk is building (Murphy)")
     if imk is None:
@@ -168,27 +166,5 @@ def render_imk(cfg, imk: Optional[Dict[str, Any]], err: Optional[str]) -> None:
                 tooltip=[alt.Tooltip("date:T"), "book", alt.Tooltip("v:Q", format=".2f")]).properties(title="Mechanical equity positioning, last two years"), 230))
     note("Credit (Market > Climate, credit canary), the correlation regime (Market > CMT) and carry (Market > Narratives) "
          "are the other places risk shows up first; they aren't repeated here.")
-    if lab_cloud():
-        with st.expander("How the intermarket tab works"):
-            st.markdown(IMK_GUIDE)
-        return
-    sec("4 · Does it matter for your setups?")
-    res = ss.get("lg_res")
-    run = (res or {}).get("runs", {}).get("list") if res else None
-    if run is None or run.get("ev") is None or not len(run["ev"]):
-        note("Build the Setup ledger (Stocks > Setup ledger) and this reads its breakout-type trades by each state here. "
-             "The ledger's split list also has every read under 'Intermarket'.")
-    else:
-        T = imk_setups(run["ev"], f, int(run.get("prm", {}).get("horizon", 10)))
-        if len(T):
-            show_df(T, height=min(520, 40 + 35 * len(T)),
-                    column_config={"read": st.column_config.TextColumn("read", width="medium"), "state": st.column_config.TextColumn("state on the signal day"),
-                                   "trades": P_("trades", format="%d"), "dates": P_("dates", format="%d"), "er": P_("E[R]", format="%+.2f"),
-                                   "t": P_("t", format="%+.1f"), "win": P_("win rate", format="percent")})
-            note("Breakouts, tight bases, gaps and episodic pivots from the ledger, E[R] averaged by date with a Newey-West t. "
-                 "A read earns a place as a filter only if its states differ by more than noise; for a proper test with "
-                 "the multiple-testing bar, split the ledger by it.")
-        else:
-            note("The ledger has no breakout-type trades yet: add the Trend, TraderLion, Zanger, Gap or EP families.")
     with st.expander("How the intermarket tab works"):
         st.markdown(IMK_GUIDE)

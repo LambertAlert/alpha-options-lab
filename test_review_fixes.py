@@ -63,22 +63,6 @@ with mock.patch.object(L.requests, "get", return_value=Resp(403)):
         ok_ = True
     check("a 403 is still a plan error", ok_)
 
-print("Trade types")
-check("every Pullback setup has a trade type", all(L.AM_TYPES.get(s) == "Rebound / oversold" for s in L.LG_SETUPS if s.startswith("pb:")))
-
-print("Ranker candidates")
-n = 300
-idx = pd.bdate_range("2025-01-01", periods=n)
-mk = lambda v: pd.DataFrame({"A": np.full(n, v), "B": np.full(n, v), "C": np.full(n, v)}, index=idx)
-P = {"close": mk(100.0), "low": mk(99.5), "high": mk(100.5), "open": mk(100.0)}
-P["low"] = P["low"].copy()
-P["low"].loc[idx[-2], "A"] = 95.0                         # A traded through its stop the day after the signal
-Cn = pd.DataFrame({"ticker": ["A", "B", "C", "ZZ"], "date": [idx[-3], idx[-3], idx[-1], idx[-3]],
-                   "plan_risk_atr": [1.0, 1.0, 1.0, 1.0], "atr_pct": [2.0, 2.0, 2.0, 2.0]})
-al = L.rk_alive(Cn, P)
-check("a candidate whose stop has traded is dropped; the others stay", al.tolist() == [False, True, True, True], al.tolist())
-check("with no price panel, nothing is dropped", L.rk_alive(Cn, None).all())
-
 print("Bar store")
 calls = {"n": 0}
 good = pd.DataFrame({"open": [1.0] * 70, "high": [1.0] * 70, "low": [1.0] * 70, "close": [1.0] * 70, "volume": [1.0] * 70,
@@ -132,35 +116,6 @@ b = src.bars(occ, (ix[45]).date(), exp)
 common = a.index.intersection(b.index)
 check("one contract asked for over two windows gives the same prints", len(common) > 3 and np.allclose(a.loc[common, ["vw", "c"]], b.loc[common, ["vw", "c"]])
       and set(b.index) == set(a.index[a.index >= ix[45]]), (len(a), len(b), len(common)))
-
-print("Positions")
-n = 120
-ix = pd.bdate_range("2026-01-05", periods=n)
-c = np.full(n, 100.0)
-e = 60
-c[e:e + 30] = 100 + np.arange(30) * 1.0                    # runs to 129, then drifts back
-c[e + 30:] = 129 - np.arange(n - e - 30) * 0.3
-h, lo = c + 0.5, c - 0.5
-h[e + 20:e + 26] = c[e + 20:e + 26] + 6.0                  # a burst of wide bars lifts ATR late in the run
-Pp = {"close": pd.DataFrame({"X": c}, index=ix), "high": pd.DataFrame({"X": h}, index=ix), "low": pd.DataFrame({"X": lo}, index=ix),
-      "volume": pd.DataFrame({"X": np.full(n, 1e6)}, index=ix)}
-plan = {**L.sim_plan_of({}), "runner": "chand"}
-runner = next((k for k, v in L.SIM_RUNNER_SPEC.items() if v[0] == "chandelier"), None)
-if runner is None:
-    check("a chandelier runner exists to test", False, list(L.SIM_RUNNER_SPEC))
-else:
-    rules = L.sim_trade_rules({"mode": "next_open", "win": 1, "cap": 3.0, "trail_k": 3.0, "tgt": 2.0, "horizon": 10,
-                               "sim_plan": {**L.sim_plan_of({}), "kind": "trim", "runner": runner}}, next(iter(L.LG_SETUPS)))
-    pos = pd.DataFrame([{"ticker": "X", "shares": 100, "entry": 100.0, "stop": 98.0, "init_stop": 98.0, "trimmed": True,
-                         "setup": "", "entry_date": ix[e].date().isoformat()}])
-    S_ = L.pos_status(Pp, pos, rules).iloc[0]
-    atr = L._mc_atr(Pp["high"], Pp["low"], Pp["close"], 14)["X"]
-    hi_run = Pp["high"]["X"].iloc[e:].cummax()
-    t_i = int(np.argmax(Pp["high"]["X"].iloc[e:].to_numpy() >= 100 + 2 * 2.0)) + e
-    by_hand = max(100.0, float((hi_run - 3.0 * atr.iloc[e:]).iloc[t_i - e:].max()))
-    latest_only = max(100.0, float(hi_run.iloc[-1] - 3.0 * atr.iloc[-1]))
-    check("the chandelier plan stop ratchets bar by bar from the trim", abs(S_["plan_stop"] - by_hand) < 1e-9 and by_hand >= latest_only,
-          (S_["plan_stop"], by_hand, latest_only))
 
 print(f"\n{PASS} passed, {len(FAIL)} failed" + (f": {FAIL}" if FAIL else ""))
 raise SystemExit(1 if FAIL else 0)

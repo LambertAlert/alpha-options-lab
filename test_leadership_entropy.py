@@ -110,23 +110,5 @@ check("narrow regime: rule beats the rest (t > 2)", tn.loc["Narrow leadership", 
 check("broad regime: no planted edge", abs(tn.loc["Broad leadership", "diff"]) < 0.3, tn.loc["Broad leadership", "diff"])
 check("narrow minus broad is positive and significant", gap["gap"] > 0.3 and gap["gap_t"] > 2, gap)
 
-print("Ledger hooks")
-st_full = state_from(mix)
-st_full["group_pct"] = pd.DataFrame(rng.random((len(dates), len(names))), index=dates, columns=names)
-st_full.update({"rr": st_full["group_pct"] * 0 + 2.0, "rr_bucket": st_full["group_pct"] * 0, "leader": st_full["rs"] >= 80,
-                "liquid": st_full["rs"] > -1})
-pan = L.ga_ledger_panels(st_full)
-check("ledger gets the entropy panels", all(k in pan for k in ("lead_conc", "lead_conc_pct", "lead_eff_groups", "ga_x_lead")))
-check("same value for every name on a date", float(pan["lead_conc"].iloc[300].std()) == 0.0)
-x = pan["ga_x_lead"].iloc[300].to_numpy(float); gp = st_full["group_pct"].iloc[300].to_numpy(); pc = float(pan["lead_conc_pct"].iloc[300, 0])
-check("interaction = (group pct - 0.5)(conc pct - 0.5) x 4", np.allclose(x, (gp - 0.5) * (pc - 0.5) * 4, atol=1e-6))
-evl = pd.DataFrame({"lead_conc_pct": [0.9, 0.2, 0.9, np.nan], "ga_gpct": [0.95, 0.95, 0.1, 0.95], "ga_bucket": [0, 0, 0, 0],
-                    "ga_leader": [1, 1, 1, 1]})
-lab = L.lg_split_col(evl, "ga_rule_lead")
-check("ledger split: rule x leadership", list(lab) == ["The rule · narrower leadership than usual",
-                                                        "The rule · broader leadership than usual",
-                                                        "Other RS leaders · narrower leadership than usual", "n/a"], list(lab))
-check("ledger split: regimes", list(L.lg_split_col(evl, "lead_conc"))[:2] == ["Narrow leadership", "Broad leadership"])
-
 print(f"\n{PASS} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)

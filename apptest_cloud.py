@@ -1,5 +1,5 @@
-"""Cloud mode (LAB_CLOUD=1, the hosted dashboard) on demo data: the ledger and trade-log tabs are gone, every other
-tab still renders without an error, and the ledger sections on Market > Intermarket and Stocks > VWAP are left out.
+"""Cloud mode (LAB_CLOUD=1, the hosted dashboard) on demo data: Bull and Bear spreads are gone, every other tab still
+renders without an error, and no ledger sections show.
 Then the API keys: a key stored in Secrets is never put into a widget (a widget's value is sent to the browser)."""
 import os, re, time, warnings; warnings.filterwarnings("ignore")
 os.environ["LAB_SOURCE"] = "demo"
@@ -21,7 +21,7 @@ labels = [t.label for t in at.tabs]
 gone = sorted(L.CLOUD_HIDE & set(labels))
 print("tabs:", len(labels), "| hidden ones still there:", gone)
 assert not gone, gone
-for keep in ("Screener", "VWAP", "Player card", "Intermarket", "Vol desk", "Kelly: stock trades", "Kelly: spreads", "Learned ranker"):
+for keep in ("Screener", "VWAP", "Player card", "Intermarket", "Vol desk", "Kelly: stock trades", "Kelly: spreads"):
     assert keep in labels, keep
 bad = [m.value[:200] for m in at.markdown if "warnbox" in m.value and re.search(r"(Error|Exception): ", m.value)]
 assert not bad, bad

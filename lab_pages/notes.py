@@ -22,12 +22,15 @@ def render_notes(src_counts: Dict[str, int], bench_src: Dict[str, str], misses: 
                       "per source"),
              kpi_html("Misses", len(misses), ", ".join(misses[:12]) + (" ..." if len(misses) > 12 else ""))])
     sec("Layout")
-    note("Market holds the context pages (Climate, Mandelbrot, LBR desk, Breadth, Vol & sentiment, CMT, Macro). Stocks "
-         "holds share analysis and stock-trade sizing (Screener, RS 8-week, Alphas, Calibration with system tests, Name "
-         "stack, Filings & flows, Quality, Kelly: stock trades); the Screener's MACD expander adds six MACD setups, a plan per name, an event study and a guide. Options holds chain work and spread sizing (Vol desk, "
-         "Strategy lab, Dealer positioning, Debit screen, Strike / hit, Flow tape, Kelly: spreads). Grader picks the option "
+    note("Brief is the morning page (today's brief, setups, the pre-market scanner). Market holds the context pages "
+         "(Climate, Narratives, Narrative charts, Intermarket, Mandelbrot, Price action, Breadth, Vol & sentiment, CMT). "
+         "Stocks holds share analysis and stock-trade sizing (Screener, Player card, RS 8-week, VWAP, Leveraged, RS, Group "
+         "and IPO leaders, Alphas, Breakout model, 30-min pivots, Name stack, Filings & flows, Kelly: stock trades); the "
+         "Screener's MACD expander adds six MACD setups, a plan per name, an event study and a guide. Options holds chain "
+         "work and spread sizing (Vol desk, VRP desk, Bull and Bear spreads, Market odds, Strategy lab, Dealer positioning, "
+         "Debit screen, Strike / hit, Flow tape, Kelly: spreads). Grader picks the option "
          "structure the regime calls for (War Room posture x VIX level and term structure), grades one trade (edge, entry, price, "
-         "odds), sizes it and writes the entry/hold/exit plan; its log is data/grader_log.csv. Book combines an options sleeve with a share sleeve: drawdown simulation, open-position stress and a playbook. Thesis "
+         "odds), sizes it and writes the entry/hold/exit plan; its log is data/grader_log.csv. Thesis "
          "drafts a card per trade (edge, variant perception, base rates, probability, kill criteria) and scores it later. Kelly rules "
          "and optional outside data are in the sidebar.")
     sec("Data used by the CMT and CFA layer")

@@ -15,7 +15,7 @@ One file, one Streamlit dashboard. Replaces:
                                       Page: movers filter, sub-tabs Movers / Vectors (PCA map, archetypes
                                       with records, profile matrix) / One name (similar today) / Record;
                                       runs as a fragment so its controls rerun only the page
-    run_alpha_calibration.py      -> Calibration tab (on demand)
+    run_alpha_calibration.py      -> Run calibration under Kelly rules in the sidebar (on demand)
     htmlV2.py                      -> Debit screen tab (on demand)
     run_flowseidon.py              -> Flow tape tab (on demand; unsigned-safe regime)
     run_hedgeye_mandelbrot_dashboard.py -> Mandelbrot tab
@@ -29,34 +29,21 @@ One file, one Streamlit dashboard. Replaces:
     Player card                    -> Stocks > Player card: one stock's baseball card. Team, stage and style; Savant
                                       percentile bars against your list; the persistence block (AR(1) of returns,
                                       snap-back half-life, VR(5), Hurst, what followed its own 2-sigma stretches) to
-                                      pair with the mean-reversion alphas; season lines; splits; its ledger record
+                                      pair with the mean-reversion alphas; season lines; splits
     Anchored VWAP                  -> Stocks > VWAP: Shannon's anchored VWAPs from the 52-week high, the 63-day low
                                       and the last gap-up day; state, breadth, chart, the reclaim / pullback / pinch
-                                      setups (Setup ledger family VWAP, Brief > Setups scan, Screener filters) and
-                                      every ledger setup split by its AVWAP state
-    Setup ledger                   -> Stocks > Setup ledger: every MACD, TraderLion, RS 8-week, LBR, Trend (Turtle
-                                      20/55-day breakouts, EMA cross) and Gap (1%+ gap above yesterday's high or inside
-                                      its range, by #101 close strength) long setup traded with a stop, target and time
-                                      limit; scored per date (Newey-West), with BH q-values, a holdout and an uptrend
-                                      baseline; your list vs the survivorship-free market. Splits include the Brief's
-                                      market condition, two equity-curve gates (Parker, Soreide), industry RS, and the
-                                      signal day's gap zone (#20), intraday body (#101) and close vs VWAP (#42).
-                                      Saves data/setup_ledger.parquet (+ verdicts json) for a meta-label model
-    Expectancy & Kelly             -> Stocks > Expectancy & Kelly: each ledger setup's distribution of outcomes in R
-                                      (win rate, payoff, breakeven win rate, expectancy) on an expectancy map; Kelly the
-                                      Thorp way (two-outcome and full-distribution, Baker-McHale shrink, per open trade,
-                                      half and twice Kelly, bootstrapped drawdowns); the equity-curve gates, the market
-                                      condition, and Dhaliwal's drawdown ladder on one dated bankroll
+                                      setups (Setup ledger family VWAP, Brief > Setups scan, Screener filters)
+    Setup ledger                   -> no tab: `python playbook.py nightly` builds it (every MACD, TraderLion, RS 8-week,
+                                      LBR, Trend, Gap, VWAP, EP and Zanger long setup traded with a stop, target and
+                                      time limit, scored per date) into data/setup_ledger.parquet (+ verdicts json); the
+                                      Brief and the Screener read it
     Cross-asset narratives         -> Market > Narratives: Cieslak-Pang shock mix (growth / policy / risk premium /
                                       flight to safety), curve regime, stock-bond correlation, RORO, dollar, yen carry,
                                       credit divergence, growth-inflation quadrant, leadership pairs, jump-model regime;
-                                      fed to the ledger (features + splits) and the ranker (inputs + ablation test)
-    Trade ranker                   -> Stocks > Trade ranker: one list from every screen. Gradient-boosted trees
-                                      (scikit-learn) trained on the ledger with purged walk-forward tests, calibrated
-                                      P(win) and E[R], per-name reasons, and an equal-weight consensus rank as the bar
+                                      fed to the Setup ledger as features
     Daily Brief                    -> Brief: a Stocks-in-Play-style morning page: market condition (STRONG to WEAK) and
                                       risk, custom T2108 and 4% breadth, stocks in play tiered by the War Room's Episodic
-                                      Pivot rules with catalysts, the focus name, trade updates, FRED and earnings calendar;
+                                      Pivot rules with catalysts, the focus name, FRED and earnings calendar;
                                       Top scans (after @mmonis): the list's funnel of gapped up (above yesterday's high or
                                       inside its range) / up since the close / up since the open / above VWAP and the
                                       mirrors, an alpha lens (#101 body, #20 zones, #42 VWAP), against 60 sessions,
@@ -90,19 +77,10 @@ One file, one Streamlit dashboard. Replaces:
     Intermarket                    -> Market > Intermarket: Murphy's three questions. Index confirmation and Dow Theory,
                                       Murphy's relationships, an AQR-style trend board across asset classes and sectors,
                                       the tape vs the quad (Hedgeye), trend-follower and vol-control positioning with
-                                      their selling on a shock; each read is a Setup ledger split
+                                      their selling on a shock; each read is recorded on Setup ledger trades
     30-min pivots                  -> Stocks > 30-min pivots: pocket-pivot days and the 8-week EMA pocket x the War Room's
                                       30m pivot, a 30m pocket pivot and the first-hour break (vs the next open), managed
-                                      Luk-style: cut on day 1, else breakeven and the Simulation's plan; tomorrow's watch list
-    Process plinko                 -> Stocks > Process plinko: Savant's Pitcher Plinko on the process. Name-days fall
-                                      through trend, leadership, location and trigger to a Luk-style outcome (ring per
-                                      node), today vs two years, the best paths and today's names on them; one name's
-                                      own plinko of episodes (broken/pullback/base/breakout/extended) and what's next
-    Scorecard                      -> Stocks > Scorecard: your own closed trades graded like a ballplayer (Peta's
-                                      Trading Bases): R split into baseline, entry, luck and exit (run expectancy from
-                                      the plinko), process against outcome, cluster luck, a Savant-style card
-    Learned ranker                 -> Stocks > Learned ranker: a PyTorch net on the alpha engine trained on an IC loss
-                                      (5/10/20 sessions, whole market incl. delisted), vs the composite, ridge and trees
+                                      Luk-style: cut on day 1, else breakeven and the trim-and-trail plan; tomorrow's watch list
     Market odds                    -> Options > Market odds: Moontower's "are the options market's odds any good?" on
                                       Massive's 2-year option bars: tight verticals at +/-k sd priced off each monthly
                                       expiry's last-hour smile, their odds scored against what they paid (clustered by
@@ -111,8 +89,6 @@ One file, one Streamlit dashboard. Replaces:
                                       rate, American IV from prints, a HAR-RV forecast scored out of sample, rich and
                                       cheap by ln(IV / forecast), credit or debit spreads by American delta, and a
                                       simulator of exit rules and a share delta hedge as the IV corrects
-    Book                          -> Book: sleeve simulator with a drawdown breaker or Dhaliwal's 5 / 8 / 15% ladder;
-                                      Kelly rules can scale stakes by the Brief's market condition
 
 Run
 ---
@@ -3339,6 +3315,112 @@ def kelly_with_uncertainty(make_R, sc: Dict[str, Any], mu_se: float = 0.0, f_cap
     return res
 
 
+# ---- calibration: the composite's percentile against what followed (run from the sidebar's Kelly rules) ----
+
+CAL_WIDTHS = (0.5, 2.0, 3.0, 5.0)
+
+
+def _fwd_extreme(df: pd.DataFrame, h: int, how: str) -> pd.DataFrame:
+    """max/min over t+1..t+h (skips NaN inside the window)."""
+    rev = df.iloc[::-1].rolling(h, min_periods=1)
+    agg = rev.max() if how == "max" else rev.min()
+    return agg.iloc[::-1].shift(-1)
+
+
+def calibrate(comp: pd.DataFrame, P: Dict[str, pd.DataFrame], horizon: int = 5,
+              warmup: int = 260, entry: str = "next_open", barrier: float = 0.03) -> Dict[str, Any]:
+    c, hi, lo, op = P["close"], P["high"], P["low"], P["open"]
+    comp = comp.reindex(index=c.index, columns=c.columns)
+    E = op.shift(-1) if entry == "next_open" else c
+    fh, fl = _fwd_extreme(hi, horizon, "max"), _fwd_extreme(lo, horizon, "min")
+    end = c.shift(-horizon)
+    ret = (end / E - 1.0) * 100.0
+    mfe = (fh / E - 1.0) * 100.0
+    mae = (1.0 - fl / E) * 100.0
+    rngp = (fh - fl) / E * 100.0
+    sig20 = np.log(c).diff().rolling(20).std()
+    mfe_sig = (fh / E - 1.0) / (sig20 * math.sqrt(horizon))
+    up_first = pd.DataFrame(np.inf, index=c.index, columns=c.columns)
+    dn_first = up_first.copy()
+    for k in range(1, horizon + 1):
+        up_k = (hi.shift(-k) >= E * (1 + barrier)).to_numpy()
+        dn_k = (lo.shift(-k) <= E * (1 - barrier)).to_numpy()
+        u, d = up_first.to_numpy(), dn_first.to_numpy()
+        up_first = pd.DataFrame(np.where(np.isinf(u) & up_k, k, u), index=c.index, columns=c.columns)
+        dn_first = pd.DataFrame(np.where(np.isinf(d) & dn_k, k, d), index=c.index, columns=c.columns)
+    # a same-day double touch counts as down-first (conservative)
+    up_before = (up_first < dn_first).astype(float)
+
+    n = len(c.index)
+    lo_i, hi_i = warmup, n - horizon - 1
+    if hi_i <= lo_i:
+        return {"error": f"Need more history: {n} sessions, warm-up {warmup}, horizon {horizon}."}
+    sl = slice(lo_i, hi_i)
+    M = {"composite": comp, "fwd_ret_pct": ret, "range_pct": rngp, "mfe_pct": mfe,
+         "mae_pct": mae, "mfe_sigma": mfe_sig, "up_first": up_before}
+    arr = {k: v.iloc[sl].to_numpy(dtype=float) for k, v in M.items()}
+    mask = np.isfinite(arr["composite"]) & np.isfinite(arr["fwd_ret_pct"]) & np.isfinite(arr["mfe_pct"])
+    ri, ci = np.nonzero(mask)
+    dates = c.index[sl][ri]
+    df = pd.DataFrame({"date": dates, "ticker": c.columns[ci]})
+    for k, v in arr.items():
+        df[k] = v[ri, ci]
+    df["close_up"] = (df["fwd_ret_pct"] > 0).astype(float)
+    for w in CAL_WIDTHS:
+        df[f"mfe_ge_{w:g}"] = (df["mfe_pct"] >= w).astype(float)
+    df["bucket"] = pd.cut(df["composite"], [b[0] for b in CAL_BUCKETS] + [101],
+                          labels=[b[2] for b in CAL_BUCKETS], right=False)
+    df["xs_up"] = df["close_up"] - df.groupby("date")["close_up"].transform("mean")
+    df["xs_ret"] = df["fwd_ret_pct"] - df.groupby("date")["fwd_ret_pct"].transform("mean")
+    step_dates = set(c.index[sl][::horizon])
+    return {
+        "overlap": _cal_summary(df, "overlapping"),
+        "nonoverlap": _cal_summary(df[df["date"].isin(step_dates)], "non-overlapping"),
+        "daily": df.groupby(["date", "bucket"], observed=True).agg(
+            n=("ticker", "size"), close_up=("close_up", "mean"), median_mfe=("mfe_pct", "median")
+        ).reset_index(),
+        "meta": {"score_start": str(c.index[lo_i].date()), "score_end": str(c.index[hi_i - 1].date()),
+                 "n_dates": int(hi_i - lo_i), "n_name_days": int(len(df)), "horizon": horizon,
+                 "warmup": warmup, "entry": entry, "barrier": barrier},
+    }
+
+
+def _cal_summary(df: pd.DataFrame, label: str) -> pd.DataFrame:
+    out = []
+    for lo, hi, name in CAL_BUCKETS:
+        sub = df[df["bucket"] == name]
+        n = int(len(sub))
+        rec = {"sample": label, "bucket": name, "n": n,
+               "n_names": int(sub["ticker"].nunique()) if n else 0,
+               "n_dates": int(sub["date"].nunique()) if n else 0}
+        if n >= 30:
+            rec["close_up"] = float(sub["close_up"].mean())
+            per_day = sub.groupby("date")["xs_up"].mean()
+            rec["excess_up"] = float(per_day.mean())
+            rec["t_excess"] = float(per_day.mean() / (per_day.std(ddof=1) / math.sqrt(len(per_day)))) \
+                if len(per_day) > 2 and per_day.std(ddof=1) > 0 else np.nan
+            per_ret = sub.groupby("date")["xs_ret"].mean()
+            rec["excess_ret_pct"] = float(per_ret.mean())
+            rec["excess_ret_se"] = float(per_ret.std(ddof=1) / math.sqrt(len(per_ret))) if len(per_ret) > 2 else np.nan
+            rec["median_fwd_ret_pct"] = float(sub["fwd_ret_pct"].median())
+            rec["median_range_pct"] = float(sub["range_pct"].median())
+            rec["median_mfe_pct"] = float(sub["mfe_pct"].median())
+            rec["median_mae_pct"] = float(sub["mae_pct"].median())
+            rec["median_mfe_sigma"] = float(sub["mfe_sigma"].median())
+            rec["p_up_first"] = float(sub["up_first"].mean())
+            for w in CAL_WIDTHS:
+                rec[f"p_mfe_ge_{w:g}"] = float(sub[f"mfe_ge_{w:g}"].mean())
+            up, hit3 = rec["close_up"], rec.get("p_mfe_ge_3", 0)
+            if up >= 0.55 and hit3 >= 0.55:
+                rec["size_vs_unit"], rec["size_note"] = 1.0, "A - full unit"
+            elif up >= 0.52 and hit3 >= 0.45:
+                rec["size_vs_unit"], rec["size_note"] = 0.6, "B - 0.6x unit"
+            else:
+                rec["size_vs_unit"], rec["size_note"] = 0.0, "skip / research only"
+        out.append(rec)
+    return pd.DataFrame(out)
+
+
 def signal_drift(calib: Optional[Dict[str, Any]], composite_pct: float, h: int) -> Tuple[float, float, str]:
     """Bucket excess return from the non-overlapping calibration sample, scaled to
     h sessions. Relative (cross-sectional) edge only; market drift stays zero."""
@@ -4278,7 +4360,7 @@ def ipo_demo(tickers: List[str], seed: int = 11) -> pd.DataFrame:
 #  situational awareness (Stockbee-style breadth: 4% breakouts and the 5/10-day ratios, % above the 40-day, stocks
 #  up or down 25% in a month or quarter), today's stocks in play (gaps and relative volume tiered with the War Room's
 #  Episodic Pivot thresholds, catalysts from news, earnings and short interest), the focus name with levels and a chart,
-#  trade updates from the Book, macro releases (FRED's release calendar), earnings, IPOs and a sector watch.
+#  macro releases (FRED's release calendar), earnings, IPOs and a sector watch.
 #  Live prices come from Massive's all-tickers snapshot (15-minute delayed on Starter); without it the page reads the
 #  last completed session.
 # ═══════════════════════════════════════════════════════════════════════════
@@ -6118,7 +6200,6 @@ IMK_FLOW_ORDER = ["STACKED", "NORMAL", "LIGHT", "UNWINDING"]
 IMK_QUADTAPE_ORDER = ["CONFIRMS", "MIXED", "CONTRADICTS"]
 IMK_LEDGER_CAT = ["imk_confirm", "imk_dow", "imk_flow", "imk_quad_tape", "imk_def"]
 IMK_LEDGER_NUM = ["imk_cta", "imk_vc", "imk_def_gap", "imk_quad_gap"]
-IMK_BURST_TYPES = ("Breakout", "Tight base / launch pad", "Gap / episodic pivot")
 IMK_SHOCKS = (-0.02, -0.03, -0.05)
 
 
@@ -6249,35 +6330,6 @@ def imk_dow_record(closes: pd.DataFrame, horizon: int = 63) -> pd.DataFrame:
         x = fwd[m].dropna()
         rows.append({"when": lab_, "cases": len(x), "spy_fwd": float(x.mean()) if len(x) else np.nan,
                      "up_share": float((x > 0).mean()) if len(x) else np.nan})
-    return pd.DataFrame(rows)
-
-
-def imk_setups(ev: Optional[pd.DataFrame], f: pd.DataFrame, horizon: int = 10) -> pd.DataFrame:
-    """The ledger's breakout-type trades (Breakout, tight base, gap / episodic pivot), read by each intermarket state on
-    the signal day: trades, E[R] averaged by date with a Newey-West t, win rate, against all of them."""
-    if ev is None or not len(ev) or not len(f):
-        return pd.DataFrame()
-    d = ev[(ev["status"] == 0) & ev["setup"].map(lambda s_: AM_TYPES.get(str(s_), "") in IMK_BURST_TYPES)]
-    if not len(d):
-        return pd.DataFrame()
-    dt = pd.DatetimeIndex(d["date"])
-    rows = []
-    def add(read, state, g):
-        if len(g) < 5:
-            return
-        x = g.groupby("date")["r"].mean().sort_index().to_numpy()
-        mu, se = lg_nw(x, horizon)
-        rows.append({"read": read, "state": state, "trades": len(g), "dates": len(x), "er": mu,
-                     "t": mu / se if se and np.isfinite(se) and se > 0 else np.nan, "win": float((g["r"] > 0).mean())})
-    add("All breakout-type trades", "all", d)
-    for col, lab_ in (("imk_confirm", "Index confirmation"), ("imk_flow", "Mechanical positioning"),
-                      ("imk_quad_tape", "Tape vs the quad"), ("imk_def", "Defensive vs cyclical leadership"),
-                      ("imk_dow", "Dow Theory")):
-        if col not in f:
-            continue
-        st_ = f[col].reindex(dt, method="ffill").fillna("").to_numpy()
-        for s_ in [v for v in pd.unique(st_) if v]:
-            add(lab_, s_, d[st_ == s_])
     return pd.DataFrame(rows)
 
 
@@ -6798,43 +6850,6 @@ def dealer_read(sym: str, contracts: List[dict], spot: float, max_dte: int = 45,
             "contracts": len(df), "strikes": strike_tab, "profile": prof, "by_exp": by_exp, "convention": convention}
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  BOOK: an options sleeve beside a share sleeve
-#  Shares are sized by stop distance (R = the loss at the stop); options are sized by
-#  premium (R = the whole debit). The options sleeve is a separate bucket of capital,
-#  so a bad options run can only lose that bucket; a monthly or quarterly rebalance
-#  is optional. Trade outcomes come from the same scenario engine the Kelly tabs use.
-# ═══════════════════════════════════════════════════════════════════════════
-
-BOOK_FILE = HERE / "data" / "book_positions.csv"
-BOOK_COLS = ["sleeve", "ticker", "shares", "entry", "stop", "opt_max_loss", "opt_dollar_delta", "note",
-             "entry_date", "init_stop", "trimmed", "setup"]          # the last four feed the Positions tab
-
-
-def load_book() -> pd.DataFrame:
-    try:
-        df = pd.read_csv(BOOK_FILE)
-        df = df[[c for c in BOOK_COLS if c in df.columns]]
-        for c in BOOK_COLS:                            # files saved before the Positions columns existed
-            if c not in df.columns:
-                df[c] = False if c == "trimmed" else (None if c in ("entry_date", "setup") else np.nan)
-        df["trimmed"] = df["trimmed"].fillna(False).astype(bool)
-        return df[BOOK_COLS]
-    except Exception:
-        return pd.DataFrame([{"sleeve": "shares", "ticker": "NVDA", "shares": 100, "entry": 180.0, "stop": 171.0,
-                              "opt_max_loss": None, "opt_dollar_delta": None, "note": "example: pullback entry"},
-                             {"sleeve": "options", "ticker": "AMD", "shares": None, "entry": None, "stop": None,
-                              "opt_max_loss": 900.0, "opt_dollar_delta": 6000.0, "note": "example: 30d ATM/+1sd call spread"}],
-                            columns=BOOK_COLS).assign(trimmed=False)
-
-
-def save_book(df: pd.DataFrame) -> None:
-    BOOK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = BOOK_FILE.with_suffix(".tmp")
-    df.to_csv(tmp, index=False)
-    os.replace(tmp, BOOK_FILE)
-
-
 PLAYBOOK = [
     ("Breakout / momentum burst (2-5 days)",
      "Shares, tight stop under the breakout bar. Options only if vol is cheap: short-dated ATM call or ATM/+1sd call spread.",
@@ -7130,8 +7145,7 @@ def _secret(name: str) -> Optional[str]:
 # Cloud mode (LAB_CLOUD = "1" in Streamlit Cloud's Secrets, or the environment): the hosted dashboard. Its disk is
 # wiped on every restart, and building ledgers takes minutes and a lot of memory, so the tabs that build or need the
 # ledgers, and the trade log, are left out. Everything else runs as it does locally.
-CLOUD_HIDE = {"Setup ledger", "Expectancy & Kelly", "Simulation", "Trade ranker", "Process plinko", "Scorecard",
-              "Alphas by trade", "Bull spreads", "Bear spreads"}
+CLOUD_HIDE = {"Bull spreads", "Bear spreads"}
 
 
 def lab_cloud() -> bool:
@@ -7305,9 +7319,9 @@ def sidebar() -> Dict[str, Any]:
     with sb.expander("Optional outside data (free)"):
         fred_env = _secret("FRED_API_KEY")
         fred_key = st.text_input("FRED API key" + (" (using the stored one; type to override)" if fred_env else ""), value="",
-                                 type="password", help="Free at fred.stlouisfed.org. Enables Market > Macro.") or fred_env or None
+                                 type="password", help="Free at fred.stlouisfed.org. Enables the FRED readings on Market > Climate.") or fred_env or None
         sec_ua = st.text_input("SEC contact (name and email)", value=_secret("SEC_USER_AGENT") or "",
-                               help="SEC asks every client to identify itself. Enables Stocks > Quality.") or None
+                               help="SEC asks every client to identify itself. Enables revenue growth on Stocks > IPO leaders.") or None
     # Full cache clear vs list-only 30m bar refresh
     if sb.button("Refresh data"):
         clear_bar_store()
@@ -7484,19 +7498,24 @@ def kelly_rules_sidebar() -> Dict[str, Any]:
         drift_src = st.radio("Edge source", ["calibration", "zero", "historical"], key="k_drift",
                              format_func={"calibration": "Composite bucket (calibration)", "zero": "None (zero drift)",
                                           "historical": "Name's own past drift"}.get)
+        if st.button("Run calibration", key="k_cal_go",
+                     help="Maps the alpha composite's percentile to what followed over the next 5 sessions (next-open "
+                          "entry, 260-session warm-up, 3% up-before-down barrier). Kelly, Strategy lab and Thesis read it."):
+            st.session_state["calib_req"] = True
+        cal_note = st.empty()                    # filled in by main() once the alpha panel exists
         vol_src = st.radio("Scenario vol (spreads)", ["HV20", "ATM IV"], key="k_vol", horizontal=True)
         cond = st.radio("History used", ["ALL", "MATCH"], key="k_cond", horizontal=True,
                         help="MATCH keeps only windows that began in the current cluster state.")
         bcond_on = st.checkbox("Scale by the Brief's market condition", False, key="k_bcond",
                                help="Full size in STRONG, half in PULLBACK and CHOPPY, quarter in BOUNCING and WEAK (the "
-                                    "Brief's rule). Stocks > Expectancy & Kelly shows what the ledger says about each condition.")
+                                    "Brief's rule).")
         dd_on = st.checkbox("Drawdown constraint", True, key="k_ddon",
                             help="Busseti-Ryu-Boyd: P(wealth ever falls to alpha) <= beta if this bet were repeated.")
         alpha = st.number_input("Drawdown floor (alpha)", 0.3, 0.95, 0.70, 0.05, key="k_alpha", disabled=not dd_on)
         beta = st.number_input("Probability limit (beta)", 0.01, 0.5, 0.10, 0.01, key="k_beta", disabled=not dd_on)
     return {"bankroll": bankroll, "frac": frac, "max_loss": max_loss, "sleeve": sleeve, "haircut": haircut,
             "drift_src": drift_src, "vol_src": vol_src, "cond": cond, "dd": (alpha, beta) if dd_on else None,
-            "bcond": bcond_on}
+            "bcond": bcond_on, "cal_note": cal_note}
 
 
 def _kelly_ctx(cfg, ab, bars, bench_bars, frames, clim, mand) -> Dict[str, Any]:
@@ -7541,7 +7560,7 @@ def _kelly_header(ctx, budget_label: str, budget: float) -> None:
                  "warn" if ctx["hot"] else "good"),
         kpi_html("Edge source", {"calibration": "calibration", "zero": "none", "historical": "own drift"}[ctx["drift_src"]],
                  (f"horizon {calib['res']['meta']['horizon']}, entry {calib['res']['meta']['entry']}" if cal_ok
-                  else "run Stocks > Calibration first, or edges are zero") if ctx["drift_src"] == "calibration" else "no signal input",
+                  else "press Run calibration under Kelly rules, or edges are zero") if ctx["drift_src"] == "calibration" else "no signal input",
                  "" if (ctx["drift_src"] != "calibration" or cal_ok) else "bad"),
         kpi_html("Per-trade loss cap", pct(ctx["max_loss"], 1), f"${ctx['bankroll'] * ctx['max_loss']:,.0f}"),
         kpi_html(budget_label, pct(budget, 0), f"${ctx['bankroll'] * budget:,.0f}"),
@@ -7549,7 +7568,7 @@ def _kelly_header(ctx, budget_label: str, budget: float) -> None:
     note("Bankroll, multiplier, caps and the edge source are set under 'Kelly rules' in the sidebar.")
     if ctx["drift_src"] == "calibration" and not cal_ok:
         warnbox("No calibration in this session, so every edge is zero and Kelly will usually say 'no edge'. "
-                "Run Stocks > Calibration first.")
+                "Press Run calibration under Kelly rules in the sidebar.")
 
 
 def _kelly_single(ctx, cfg, bars, bench_bars, hvs, kinds, tag) -> None:
@@ -7647,7 +7666,7 @@ SCREEN_DEFAULTS = {"sc_fip": "any", "sc_fip_share": 33, "sc_near8_on": False, "s
                    "sc_ud": 0.0, "sc_dvol": 0.0, "sc_ptouch": 0, "sc_refuse": True,
                    "sc_garp": [], "sc_dip": [], "sc_theme": [], "sc_ind": [],
                    "sc_rm": 0, "sc_beta": (-1.0, 4.0), "sc_obv": False, "sc_cmf": False, "sc_dtc": 100.0, "sc_svr": 1.0,
-                   "sc_ins": False, "sc_news": -1.0, "sc_f": 0, "sc_gp": -0.2, "sc_tr": [],
+                   "sc_ins": False, "sc_news": -1.0, "sc_tr": [],
                    "sc_lp": "off", "sc_lp_recent": 0, "sc_lp_risk_on": False, "sc_lp_risk": 3.0, "sc_lp_late": False,
                    "sc_lp_r200": False, "sc_lp_group": 0, "sc_p3": False, "sc_hve": False, "sc_veh": [],
                    "sc_vw_state": [], "sc_vw_setup": False, "sc_vw_hi": -50.0,
@@ -7655,10 +7674,10 @@ SCREEN_DEFAULTS = {"sc_fip": "any", "sc_fip_share": 33, "sc_near8_on": False, "s
 
 
 def fred_bundle(cfg, force: bool = False) -> Optional[Dict[str, pd.Series]]:
-    """FRED series for the day: synthetic in demo; otherwise only once the Macro tab has loaded them (or `force`)."""
+    """FRED series for the day: synthetic in demo; otherwise fetched once a day when a FRED key is set."""
     if cfg["source"] == "demo":
         return demo_macro()
-    if not cfg.get("fred_key") or not (force or st.session_state.get("macro_res")):
+    if not cfg.get("fred_key"):
         return None
 
     def build():
@@ -12015,39 +12034,6 @@ LG_GAP_MIN = 0.01        # Gap family: open at least 1% over the prior close
 LG_GAP_FLAT = 0.005      # gap-zone feature: an open within 0.5% of the prior close counts as no gap
 LG_GAPZONE_LABELS = ["gapped above yesterday's high", "gapped up inside the range", "no gap (within 0.5%)",
                      "gapped down inside the range", "gapped below yesterday's low"]
-LG_STOP_LABEL = {"wave": "low of the pullback wave", "pull": "pullback low after the run's high", "low10": "10-day low", "low2": "2-day low", "day": "signal-day low",
-                 "pad": "the pad (lowest of the 10/21-day SMA and 23 EMA)", "e8w": "weekly 8 EMA (as of the day)",
-                 "n2": "close less 2N (Turtle N: 20-day Wilder true range)", "atr3": "close less 3 ATR",
-                 "zgb": "back in the base: the base's high less 1 ATR", **AW_STOP_TXT}
-LG_SPLITS = {"none": "No split", "cycle": "SPY cycle (50/200-day)", "climate": "Climate regime (Market > Climate)",
-             "bcond": "Brief market condition (STRONG to WEAK, this universe's breadth)",
-             "gate_parker": "Equity-curve gate: own curve vs its 20-trade average (Parker)",
-             "gate_recent": "Recent-trades gate: last 10 closed trades' mean R (Soreide)",
-             "narrative": "Cross-asset narrative (Market > Narratives)", "quad": "Growth / inflation quadrant",
-             "curve": "Curve regime (20 sessions)", "jump": "Jump-model regime",
-             "imk_confirm": "Intermarket: index confirmation (SPY/QQQ vs IWM, transports, equal weight)",
-             "imk_dow": "Intermarket: Dow Theory (Industrials vs Transports)",
-             "imk_flow": "Intermarket: mechanical positioning (trend followers, vol-control)",
-             "imk_quad_tape": "Intermarket: the tape vs the growth/inflation quad",
-             "imk_def": "Intermarket: defensive vs cyclical sector leadership",
-             "style": "Style tape (Ilmanen, Market > Climate)", "signature": "Ilmanen signature vs the chip",
-             "rstf": "RS time frames in the top 20% (Stocks > RS leaders)", "resil": "Resilience on SPY down days (thirds)",
-             "indrs": "Industry RS: the name's group, in thirds (your list only)",
-             "ga_rule": "Group leaders rule: RS leader in a leading group at R:R 3+ (your list only)",
-             "ga_group": "Group strength (Stocks > Group leaders), leading / middle / lagging (your list only)",
-             "ga_rr": "R:R at the signal: nearest clean stop vs the name's run-ups (your list only)",
-             "lead_conc": "Leadership concentration: RS leaders in a few groups or spread out (entropy, your list only)",
-             "ga_rule_lead": "Group leaders rule x leadership concentration (your list only)",
-             "gapzone": "Signal-day gap vs yesterday's range (alpha #20)",
-             "body": "Signal-day intraday body, (close - open) / range (alpha #101)",
-             "vwap": "Signal-day close vs VWAP (alpha #42)",
-             "aw_state": "AVWAP state at the signal: close vs the anchored VWAPs from the 52-week high and the swing low (Shannon)",
-             "aw_hi": "Close vs the AVWAP from the 52-week high (% bands)",
-             "spread": "Estimated bid-ask spread at the signal (from daily bars)",
-             "above200": "Stock above its 200-day", "state": "MACD-V state of the stock", "year": "Calendar year",
-             "tom": "Turn of the month: entry in the last 4 or first 3 sessions (Quantified Strategies)",
-             "opex": "Options-expiration week (the week of the third Friday)",
-             "weekday": "Entry weekday"}
 LG_CYCLE = ["Bull", "Correction", "Bear", "Rebound"]
 LG_VERDICT_COLOR = {"PROVEN": C_GREEN, "PROMISING": C_ACCENT, "NOISE": C_MUTED, "NEGATIVE": C_RED, "THIN": "#4a4a5a",
                     "BASELINE": C_BLUE}
@@ -12095,20 +12081,6 @@ def lg_exit_rules(prm: Dict[str, Any]) -> Dict[str, str]:
         return {f: "trail" for f in LG_EXIT_SEED}
     per = dict(prm.get("exit_fam") or ())
     return {f: str(per.get(f, LG_EXIT_SEED[f])) for f in LG_EXIT_SEED}
-
-
-def lg_rules_txt(prm: Dict[str, Any]) -> str:
-    """'2R / no time limit', 'Trail / 10d', 'Exits per family / per family' for the Rules tiles."""
-    ex = prm.get("exit_mode")
-    ex_txt = ("Trailing stop" if ex == "trail" else "Exits per family" if ex == "family" else f"{float(prm['tgt']):g}R")
-    mode = prm.get("tl_mode")
-    if mode == "off":
-        tl = "no time limit"
-    elif mode == "family":
-        tl = "time limit per family"
-    else:
-        tl = f"{int(prm.get('tl', prm['horizon']))}d"
-    return f"{ex_txt} / {tl}"
 
 
 def lg_first(sig: pd.DataFrame, cooldown: int) -> pd.DataFrame:
@@ -12663,37 +12635,6 @@ def aw_breadth(A: Dict[str, Any]) -> pd.DataFrame:
                             "above_both": (s == 2).sum(axis=1) / n, "below_both": (s == 0).sum(axis=1) / n,
                             "names": n})
     return out[out["names"] >= 5]
-
-
-def aw_ledger_read(ev: Optional[pd.DataFrame], horizon: int = 10) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """From a built ledger: the VWAP family's setups (E[R] by date with a Newey-West t), and every long family's
-    trades split by the AVWAP state on the signal day."""
-    if ev is None or not len(ev):
-        return pd.DataFrame(), pd.DataFrame()
-    d = ev[ev["status"] == 0]
-
-    def stat(g):
-        x = g.groupby("date")["r"].mean().sort_index().to_numpy()
-        mu, se = lg_nw(x, horizon)
-        return {"trades": len(g), "dates": len(x), "er": mu, "t": mu / se if se and np.isfinite(se) and se > 0 else np.nan,
-                "win": float((g["r"] > 0).mean())}
-    rows = []
-    for sid in [k_ for k_, v_ in LG_SETUPS.items() if v_[0] == "VWAP"] + ["base:uptrend"]:
-        g = d[d["setup"] == sid]
-        if len(g) >= 5:
-            rows.append({"setup": LG_SETUPS[sid][1], "id": sid, **stat(g)})
-    T1 = pd.DataFrame(rows)
-    rows = []
-    if "aw_state" in d:
-        fam = d["setup"].map(lambda s_: LG_SETUPS.get(str(s_), ("",))[0])
-        lab = d["aw_state"].map(lambda x: aw_state_label(x))
-        for f_ in [f_ for f_ in LG_FAMILIES if (fam == f_).any()] + ["All long setups"]:
-            sel = (fam == f_) if f_ != "All long setups" else (fam != "Baseline")
-            for s_ in AW_STATES[::-1]:
-                g = d[sel & (lab == s_)]
-                if len(g) >= 5:
-                    rows.append({"family": f_, "state": s_, **stat(g)})
-    return T1, pd.DataFrame(rows)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -13654,105 +13595,6 @@ def spread_panel(P: Dict[str, pd.DataFrame], method: str = "ar", w: int = SPREAD
     return spread_abdi_ranaldo(h, l, c, w)
 
 
-def exc_stop_curve(g: pd.DataFrame, ks: Sequence[float]) -> pd.DataFrame:
-    """Tighter stops, from the trades' own MAE: a trade whose MAE reached -k R would have been stopped at -k (a gap
-    through the new level would be worse, so this flatters a little); the rest keep their result. Exact otherwise,
-    because the path up to that point is the same. Wider stops can't be tested this way: those trades ended at the stop.
-    er is in R of today's stop distance; er_risk is per unit of the new, smaller risk (the same dollar risk buys 1/k as
-    many shares more), which is the fair comparison for a trader who sizes every trade to a fixed loss."""
-    r, mae = g["r"].to_numpy(float), g["mae_r"].to_numpy(float)
-    rows = []
-    for k in ks:
-        hit = mae <= -k
-        rr = np.where(hit, -k, r)
-        er_k = float(np.nanmean(rr))
-        rows.append({"stop_r": k, "er": er_k, "er_risk": er_k / k, "win": float(np.nanmean(rr > 0)),
-                     "stopped": float(np.nanmean(hit | (g["outcome"].to_numpy() == 1))),
-                     "winners_lost": float(np.nanmean(hit[r > 0])) if (r > 0).any() else np.nan})
-    return pd.DataFrame(rows)
-
-
-def exc_target_curve(g: pd.DataFrame, ks: Sequence[float]) -> pd.DataFrame:
-    """A fixed target at k R, from the trades' own MFE: a trade whose MFE reached k R before it ended would have
-    exited there (it touched k before whatever ended it); the rest keep their result. Exact for a target at or
-    below the trade's own target, which is every k for trailing-stop trades."""
-    r, mfe = g["r"].to_numpy(float), g["mfe_r"].to_numpy(float)
-    rows = []
-    for k in ks:
-        hit = mfe >= k
-        rr = np.where(hit, k, r)
-        rows.append({"target_r": k, "er": float(np.nanmean(rr)), "p_reach": float(np.nanmean(hit)),
-                     "win": float(np.nanmean(rr > 0))})
-    return pd.DataFrame(rows)
-
-
-def exc_scale_out(g: pd.DataFrame, ks: Sequence[float], frac: float = 0.5) -> pd.DataFrame:
-    """Sell `frac` at k R, hold the rest to the original exit: trades whose MFE reached k get frac * k + (1 - frac) * R;
-    the rest keep R. Exact (the partial fill happens on the way, before the original exit)."""
-    r, mfe = g["r"].to_numpy(float), g["mfe_r"].to_numpy(float)
-    rows = []
-    for k in ks:
-        hit = mfe >= k
-        rr = np.where(hit, frac * k + (1 - frac) * r, r)
-        rows.append({"scale_r": k, "er": float(np.nanmean(rr)), "p_reach": float(np.nanmean(hit)),
-                     "sd": float(np.nanstd(rr)), "worst": float(np.nanmin(rr)), "p10": float(np.nanpercentile(rr, 10))})
-    return pd.DataFrame(rows)
-
-
-def exc_summary(g: pd.DataFrame) -> Dict[str, float]:
-    """Sweeney's reads: how deep winners went against you (the stop you could have used) and how far losers ran for
-    you before they turned (the give-back)."""
-    r, mae, mfe = (g[k].to_numpy(float) for k in ("r", "mae_r", "mfe_r"))
-    w, lz = r > 0, r <= 0
-    q = lambda a, p: float(np.nanpercentile(a, p)) if np.isfinite(a).any() else np.nan
-    return {"n": int(len(r)), "n_win": int(w.sum()), "n_loss": int(lz.sum()),
-            "win_mae_med": q(mae[w], 50) if w.any() else np.nan, "win_mae_p90": q(mae[w], 10) if w.any() else np.nan,
-            "loss_mfe_med": q(mfe[lz], 50) if lz.any() else np.nan,
-            "loss_mfe_ge1": float(np.nanmean(mfe[lz] >= 1.0)) if lz.any() else np.nan,
-            "mfe_p50": q(mfe, 50), "mfe_p75": q(mfe, 75), "mfe_p90": q(mfe, 90),
-            "capture": float(np.nanmean(r[w]) / np.nanmean(mfe[w])) if w.any() and np.nanmean(mfe[w]) > 0 else np.nan}
-
-
-def edge_ratio_curve(P: Dict[str, pd.DataFrame], g: pd.DataFrame, max_d: int = 30, atr_n: int = 14) -> pd.DataFrame:
-    """Faith's edge ratio by sessions since entry: mean MFE / mean MAE over the first d sessions, both in ATRs at the
-    signal, entry at the trade's own entry price. Reads the price path regardless of how the trade exited, so it shows
-    what the entry alone is worth at each holding period (above 1 = the entry has an edge at that horizon)."""
-    if g.empty or ("i" not in g and "date" not in g):
-        return pd.DataFrame()
-    H, L, C = (P[k].to_numpy(float) for k in ("high", "low", "close"))
-    cols = pd.Index(P["close"].columns)
-    pc = np.vstack([np.full((1, C.shape[1]), np.nan), C[:-1]])
-    tr = np.nanmax(np.stack([H - L, np.abs(H - pc), np.abs(L - pc)]), axis=0)
-    atr_ = pd.DataFrame(tr).rolling(atr_n, min_periods=atr_n).mean().to_numpy()
-    jj = cols.get_indexer(g["ticker"].to_numpy())
-    if "date" in g:                                    # by date, so a ledger built on a different window still lines up
-        ii = pd.DatetimeIndex(P["close"].index).get_indexer(pd.DatetimeIndex(g["date"]))
-    else:
-        ii = g["i"].to_numpy(int)
-    ok = (jj >= 0) & (ii >= 0) & np.isfinite(g["entry"].to_numpy(float))
-    ii, jj, entry = ii[ok], jj[ok], g["entry"].to_numpy(float)[ok]
-    a0 = atr_[ii, jj]
-    n = H.shape[0]
-    run_hi = np.full(len(ii), -np.inf)
-    run_lo = np.full(len(ii), np.inf)
-    rows = []
-    for d in range(1, max_d + 1):
-        t = ii + d
-        live = t < n
-        tt = np.minimum(t, n - 1)
-        hh, ll = H[tt, jj], L[tt, jj]
-        run_hi = np.where(live & np.isfinite(hh), np.fmax(run_hi, hh), run_hi)
-        run_lo = np.where(live & np.isfinite(ll), np.fmin(run_lo, ll), run_lo)
-        m = live & np.isfinite(a0) & (a0 > 0) & np.isfinite(run_hi) & np.isfinite(run_lo)
-        if m.sum() < 20:
-            break
-        mfe = np.maximum(run_hi[m] - entry[m], 0) / a0[m]
-        mae = np.maximum(entry[m] - run_lo[m], 0) / a0[m]
-        rows.append({"day": d, "mfe_atr": float(mfe.mean()), "mae_atr": float(mae.mean()),
-                     "edge_ratio": float(mfe.mean() / mae.mean()) if mae.mean() > 0 else np.nan, "n": int(m.sum())})
-    return pd.DataFrame(rows)
-
-
 def lg_cell(sid: str, lab: str, g: pd.DataFrame, horizon: int, cutoff: pd.Timestamp) -> Dict[str, Any]:
     done = g[g["status"] == 0]
     tried = int(g["status"].isin([0, 1, 2]).sum())
@@ -13855,29 +13697,6 @@ def lg_verdict_map(sb: pd.DataFrame, setting: str, label: str, prm: Dict[str, An
                                          "er": _n(r.get("er_date"), np.nan), "xs": _n(r.get("xs"), np.nan),
                                          "t": _n(r.get("t_xs"), np.nan), "q": _n(r.get("q"), np.nan)}
                          for _, r in allr.iterrows()}}
-
-
-def lg_save(runs: Dict[str, Dict[str, Any]], vmap: Dict[str, Any]) -> str:
-    """Write the ledger (every event, both universes) for the meta-label model, and the verdicts. Atomic."""
-    parts = [r["ev"].assign(universe=k) for k, r in runs.items() if r and len(r["ev"])]
-    msg = []
-    if parts:
-        df = pd.concat(parts, ignore_index=True).drop(columns=["outcome_txt", "status_txt"], errors="ignore")
-        LG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            tmp = LG_FILE.with_suffix(".parquet.tmp")
-            df.to_parquet(tmp, index=False)
-            os.replace(tmp, LG_FILE)
-            msg.append(f"{len(df):,} events to {LG_FILE.name}")
-        except Exception:
-            f = LG_FILE.with_suffix(".csv.gz")
-            tmp = f.with_suffix(".tmp")
-            df.to_csv(tmp, index=False, compression="gzip")
-            os.replace(tmp, f)
-            msg.append(f"{len(df):,} events to {f.name} (no pyarrow, so CSV)")
-    atomic_write_json(LG_VERDICT_FILE, vmap)
-    msg.append(f"verdicts to {LG_VERDICT_FILE.name}")
-    return "Saved " + " and ".join(msg) + " in data/."
 
 
 # ---- survivorship-free market universe -----------------------------------------
@@ -14021,11 +13840,6 @@ def lg_demo_market(bars: Dict[str, pd.DataFrame], n_extra: int = 120, seed: int 
             "n_inactive": len(gone), "label": f"Demo market: {len(out)} names, {len(gone)} synthetic delistings"}
 
 
-# ---- Setup ledger UI -----------------------------------------------------------
-
-LG_UNI_LABEL = {"list": "Your list", "market": "Whole market (survivorship-free)", "both": "Both, side by side"}
-
-
 def _lg_market_ok(cfg) -> Tuple[bool, str]:
     if cfg["source"] == "massive" and cfg["key"]:
         return True, "massive"
@@ -14033,188 +13847,6 @@ def _lg_market_ok(cfg) -> Tuple[bool, str]:
         return True, "demo"
     return False, ("The whole-market universe needs Massive grouped daily bars (or Demo for a synthetic stand-in). "
                    "Yahoo can't list delisted names, so it would just rebuild the survivorship bias.")
-
-
-def lg_build(cfg, ab, bench_bars, clim, bars, fams: Tuple[str, ...], setting: str, prm: Dict[str, Any],
-             which: str) -> Dict[str, Any]:
-    spy = bench_bars["SPY"]["close"] if "SPY" in bench_bars else None
-    ptup = tuple(sorted(prm.items()))
-    clim_tag = ((str(clim["hist"].index[-1]) if clim and "hist" in clim else "none") + "|" +
-                (str(clim["nar"].index[-1]) if clim and "nar" in clim else "no-nar") + "|" +
-                ("ilm" if clim and "ilm" in clim else "no-ilm"))
-    runs, notes, gone = {}, [], set()
-    prog = st.progress(0.0, text="Setup ledger")
-    try:
-        if which in ("list", "both"):
-            cols = tuple(ab["P"]["close"].columns)
-            rid = f"list-{zlib.crc32(','.join(cols).encode())}-{ab['asof']}-{zlib.crc32(repr((fams, setting, ptup, clim_tag)).encode())}"
-            extra = {"alpha_pct": ab["composite"]} if ab.get("composite") is not None else {}
-            try:                                            # industry RS (Moskowitz & Grinblatt) from the universe's groups
-                grp, _ = resolve_groups(cfg["uni"], int(cfg.get("min_group", 5)))
-                extra.update(memo(("ind_rs", zlib.crc32(','.join(cols).encode()), ab["asof"], len(grp)),
-                                  lambda: industry_rs_panels(ab["P"]["close"], grp)))
-            except Exception:
-                pass
-            ga_tag = "no-ga"
-            try:                                            # Stocks > Group leaders, read on each signal date
-                S_ga = ga_lab_state(cfg, ab)
-                if S_ga is not None:
-                    extra.update(ga_ledger_panels(S_ga))
-                    ga_tag = repr((st.session_state.get("ga_by", GA_MAP_LABELS[0]), sorted(ga_params(st.session_state).items())))
-                    st.session_state["lg_ga_top"] = float(S_ga["top_pct"])
-            except Exception:
-                pass
-            rid += f"-{zlib.crc32(ga_tag.encode())}"
-            extra = extra or None
-            runs["list"] = memo(("lg_run", rid), lambda: {**lg_run(ab["P"], spy, clim, fams, setting, prm, "Your list", prog,
-                                                                   extra=extra),
-                                                           "rid": rid, "gone": set()}, capacity=300)
-        if which in ("market", "both"):
-            ok, how = _lg_market_ok(cfg)
-            if not ok:
-                notes.append(how)
-            else:
-                n_sess = int(st.session_state.get("lg_nsess", 1000))
-                mkey = ("lg_mkt", how, date.today().isoformat(), session_phase(), n_sess, prm["min_price"], prm["min_dv"],
-                        len(bars) if how == "demo" else 0)
-                if how == "massive":
-                    mk = memo(mkey, lambda: lg_market_panel(n_sess, cfg["key"], prm["min_price"], prm["min_dv"], prog))
-                else:
-                    mk = memo(mkey, lambda: lg_demo_market(bars))
-                if mk is None:
-                    notes.append("Not enough grouped daily bars came back to build the market panel.")
-                else:
-                    rid = f"mkt-{zlib.crc32(repr(mkey).encode())}-{zlib.crc32(repr((fams, setting, ptup, clim_tag)).encode())}"
-                    runs["market"] = memo(("lg_run", rid), lambda: {**lg_run(mk["P"], spy, clim, fams, setting, prm,
-                                                                             "Whole market", prog),
-                                                                     "rid": rid, "gone": mk["gone"], "mlabel": mk["label"]})
-                    gone = mk["gone"]
-    finally:
-        prog.empty()
-    for k, r in runs.items():
-        if len(r["ev"]):
-            r["ev"]["gone"] = r["ev"]["ticker"].isin(r.get("gone") or set())
-    return {"runs": runs, "notes": notes, "gone_n": len(gone)}
-
-
-def lg_state_params() -> Tuple[List[str], str, Dict[str, Any], str, Tuple]:
-    """The Setup ledger tab's current settings (session state), so other tabs can build the same ledger."""
-    for k_, v_ in LG_DEFAULTS.items():
-        st.session_state.setdefault(k_, v_)
-    for f_, v_ in LG_TL_SEED.items():
-        st.session_state.setdefault(f"lg_tl_f_{f_}", v_)
-    for f_, v_ in LG_EXIT_SEED.items():
-        st.session_state.setdefault(f"lg_ex_f_{f_}", v_)
-    ss = st.session_state
-    fams = [f for f in LG_FAMILIES if f in (ss["lg_fams"] or [])]
-    fam_tl = {f: int(ss.get(f"lg_tl_f_{f}", LG_TL_SEED[f])) for f in LG_TL_SEED}
-    fam_ex = {f: str(ss.get(f"lg_ex_f_{f}", LG_EXIT_SEED[f])) for f in LG_EXIT_SEED}
-    prm = {"mode": ss["lg_mode"], "win": int(ss["lg_win"]), "tgt": float(ss["lg_tgt"]), "horizon": int(ss["lg_h"]),
-           "cost": float(ss["lg_cost"]), "cost_mode": str(ss["lg_cost_mode"]), "spread_m": str(ss["lg_spread_m"]),
-           "cooldown": int(ss["lg_cd"]), "cap": float(ss["lg_cap"]),
-           "min_price": float(ss["lg_px"]), "min_dv": float(ss["lg_dv"]), "base_step": int(ss["lg_base_step"]),
-           "warmup": LG_WARMUP, "tl_mode": ss["lg_tl_mode"], "tl": int(ss["lg_tl"]),
-           "tl_fam": tuple(sorted((str(k), int(v)) for k, v in fam_tl.items())),
-           "exit_mode": ss["lg_exit_mode"], "trail": ss["lg_trail"], "trail_k": float(ss["lg_trail_k"]),
-           "trail_ma": int(ss["lg_trail_ma"]), "mark_open": bool(ss["lg_open"]),
-           "exit_fam": tuple(sorted((str(k), str(v)) for k, v in fam_ex.items()))}
-    sig = (tuple(fams), ss["lg_mset"], ss["lg_uni"], tuple(sorted(prm.items())), int(ss["lg_nsess"]))
-    return fams, ss["lg_mset"], prm, ss["lg_uni"], sig
-
-
-def lg_build_store(cfg, ab, bench_bars, clim, bars, fams, mset: str, prm: Dict[str, Any], which: str, sig) -> None:
-    """Build the ledger, keep it in the session, publish the verdicts to the Screener and save it to disk."""
-    out = lg_build(cfg, ab, bench_bars, clim, bars, tuple(f for f in LG_FAMILIES if f in fams), mset, prm, which)
-    st.session_state["lg_res"] = {"sig": sig, **out}
-    runs_ = out["runs"]
-    main_k = "market" if "market" in runs_ else ("list" if "list" in runs_ else None)
-    if not main_k:
-        return
-    st.session_state["lg_view_next"] = main_k
-    sb0, _ = lg_score(runs_[main_k]["ev"], "none", float(st.session_state.get("lg_hold", 0.4)), int(prm["horizon"]))
-    if len(sb0):
-        vmap = lg_verdict_map(sb0, mset, LG_UNI_LABEL[main_k], prm)
-        vmap["source"] = cfg["source"]                       # playbook.py warns when the saved ledger is synthetic
-        vmap["prm_full"] = {k: (list(v) if isinstance(v, tuple) else v) for k, v in prm.items()}
-        st.session_state["ledger_verdicts"] = vmap
-        try:
-            st.session_state["lg_saved"] = lg_save(runs_, vmap)
-        except Exception as e:
-            st.session_state["lg_saved"] = f"Couldn't save the ledger: {type(e).__name__}: {e}"
-
-
-def lg_entry_timing(P: Dict[str, pd.DataFrame], ev: pd.DataFrame, prm: Dict[str, Any]) -> Dict[str, pd.DataFrame]:
-    """The same signals entered two ways, each with the ledger's own exits per family: at the next open, and at the
-    signal day's close (Quantified Strategies found the close kept the overnight move on S&P 500 stock signals: 24.4%
-    vs 17.8% a year on one strategy). The stop is the setup's own level as of the signal (close less its stop
-    distance in ATRs), so only the entry changes. Per setup: E[R] each way, date-averaged with a Newey-West t, and the
-    paired difference (close less open) by date."""
-    base = ev[(ev["status"] == 0) | (ev["status"] == 1) | (ev["status"] == 2)].copy() if len(ev) else ev
-    if not len(base) or "plan_risk_atr" not in base or "atr_pct" not in base:
-        return {"table": pd.DataFrame(), "all": pd.DataFrame()}
-    C = P["close"]
-    ri = C.index.get_indexer(pd.DatetimeIndex(base["date"]))
-    cj = C.columns.get_indexer(base["ticker"].to_numpy())
-    ok = (ri >= 0) & (cj >= 0)
-    base = base[ok].copy()
-    sc = C.to_numpy(float)[ri[ok], cj[ok]]
-    k_ = np.clip(base["plan_risk_atr"].astype(float).to_numpy(), 0.5, float(prm.get("cap", 3.0)))
-    base["stop"] = sc * (1 - k_ * base["atr_pct"].astype(float).to_numpy() / 100.0)
-    base["_sig_close"] = sc
-    base["status"] = 0
-    outs = {}
-    for mode in ("next_open", "close"):
-        parts = []
-        for fam, g in base.groupby(base["setup"].map(lambda s_: LG_SETUPS[s_][0])):
-            sid = next(s_ for s_ in LG_SETUPS if LG_SETUPS[s_][0] == fam)
-            parts.append(sim_relabel(P, g, {**prm, "mode": mode, "sim_plan": None}, sid=sid))
-        outs[mode] = pd.concat(parts).sort_index()
-    a, b = outs["next_open"], outs["close"]
-    good = (a["status"] == 0) & (b["status"] == 0) & (a["outcome"] != 4) & (b["outcome"] != 4) \
-        & np.isfinite(a["r"].astype(float)) & np.isfinite(b["r"].astype(float))
-    lags = max(int(prm.get("horizon", 10)), 1)
-    rows = []
-    for sid, ix in a[good].groupby("setup").groups.items():
-        ra, rb = a.loc[ix, "r"].astype(float), b.loc[ix, "r"].astype(float)
-        dts = a.loc[ix, "date"]
-        mu_a, se_a = lg_nw(ra.groupby(dts).mean().sort_index().to_numpy(), lags)
-        mu_b, se_b = lg_nw(rb.groupby(dts).mean().sort_index().to_numpy(), lags)
-        md, sd = lg_nw((rb - ra).groupby(dts).mean().sort_index().to_numpy(), lags)
-        sc_ = base.loc[ix, "_sig_close"].to_numpy(float)
-        gap_r = ((P["open"].to_numpy(float)[C.index.get_indexer(pd.DatetimeIndex(dts)) + 1,
-                                            C.columns.get_indexer(a.loc[ix, "ticker"].to_numpy())] - sc_)
-                 / (sc_ - base.loc[ix, "stop"].to_numpy(float)))
-        rows.append({"setup_id": sid, "family": LG_SETUPS[sid][0], "setup": LG_SETUPS[sid][1], "trades": len(ix),
-                     "dates": int(dts.nunique()), "er_open": mu_a, "t_open": mu_a / se_a if se_a and se_a > 0 else np.nan,
-                     "er_close": mu_b, "t_close": mu_b / se_b if se_b and se_b > 0 else np.nan, "diff": md,
-                     "t_diff": md / sd if sd and sd > 0 else np.nan, "gap_r": float(np.nanmean(gap_r)),
-                     "win_open": float((ra > 0).mean()), "win_close": float((rb > 0).mean())})
-    T = pd.DataFrame(rows)
-    if len(T):
-        T["better"] = np.select([(T["t_diff"] >= 2), (T["t_diff"] <= -2)], ["close", "next open"], "no clear difference")
-    return {"table": T, "open": a[good], "close": b[good]}
-
-
-# ---- Stocks > Expectancy & Kelly -------------------------------------------------
-
-EXP_FAMILY_COLOR = {"MACD": "#5b8dee", "TraderLion": "#c97d1e", "RS 8-week": "#9085e9", "LBR": "#199e70",
-                    "Trend": "#f5a623", "Gap": "#d8d2c2", "EP": "#e05c5c", "Pullback": "#4caf7d", "Zanger": "#3fd0e0", "VWAP": "#e8c547", "Baseline": "#7a7060"}
-
-
-def exp_table(ev: pd.DataFrame) -> pd.DataFrame:
-    """One row per setup: the distribution of its completed trades in R, Kelly, the path stats and overlap."""
-    rows = []
-    done = ev[ev["status"] == 0]
-    for sid in [s for s in LG_SETUPS if s in set(done["setup"])]:
-        g = done[done["setup"] == sid].sort_values(["date", "ticker"])
-        r = g["r"].to_numpy(float)
-        s = expectancy_stats(r, n_eff=g["date"].nunique())
-        rows.append({"setup_id": sid, "family": LG_SETUPS[sid][0], "setup": LG_SETUPS[sid][1], **s, **r_path_stats(r),
-                     "open": open_at_once(g["i"].to_numpy() + 1, g["hold"].to_numpy()), "dates": g["date"].nunique()})
-    T = pd.DataFrame(rows)
-    if len(T):
-        T["kelly_trade"] = T["kelly_shrunk"] / T["open"].clip(lower=1).fillna(1)
-    return T
 
 
 def expectancy_map(pts: pd.DataFrame, color_col: str, domain: List[str], colors: List[str], title: str,
@@ -14917,878 +14549,6 @@ def pv_fetcher(cfg, P: Dict[str, pd.DataFrame], start: date):
     return None
 
 
-# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-#  PROCESS PLINKO: Stocks > Process plinko. Baseball Savant's Pitcher Plinko (counts as nodes, pitch flows as edges,
-#  pitch mix as each node's ring) turned onto the stock process:
-#    1 · The funnel: every name-day falls through the process stages (trend, leadership, location, trigger) to an
-#        outcome, like a count falling from 0-0. Edges = name-days making that move; each node's ring = what a trade
-#        started there did (cut on day 1 / held / ran 2R+); E[R] on the node. Today: where each name sits now, and the
-#        paths that paid.
-#    2 · One name: its own plinko. Its days in episodes (broken, pullback, base, breakout, extended), the moves between
-#        them (edge = how often), and what a trade on entering each did; its current state and what usually follows.
-#  The outcome is a Luk-style trade: in at the next open, stop at the signal-day low (0.5-3 ATR), cut at day 1's close
-#  if under the entry (fail_n = 1), then the Simulation's plan (trim, breakeven, trail), 60 sessions at most.
-# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-PK_ROWS = [
-    ("trend", "Trend", {"s2": "Stage 2: uptrend", "s13": "Stage 1 or 3: no trend", "s4": "Stage 4: downtrend"}),
-    ("lead", "Leadership", {"lg": "RS 80+ in a leading group", "rs": "RS 80+", "no": "RS under 80",
-                            "new": "Under a year: no RS yet"}),
-    ("loc", "Location", {"pocket": "8-week pocket", "near": "Near the 10/21-day", "above": "Above the 21-day",
-                         "ext": "Extended 3+ ATR", "below": "Below the 21-day"}),
-    ("trig", "Trigger", {"pp": "Pocket pivot", "ledger": "Setup-ledger signal", "m30": "30-min trigger", "none": "No trigger"}),
-    ("out", "Outcome", {"run": "Ran 2R+", "held": "Held", "cut": "Cut day 1"}),
-]
-PK_OUT = {"run": "ran 2R+", "held": "held, under 2R", "cut": "cut on day 1"}
-PK_OUT_COLOR = {"run": "#4caf7d", "held": "#f5a623", "cut": "#e05c5c"}
-PK_EPI = {"broken": "Broken (under the 50-day)", "pullback": "At support (pocket / 10-21-day)", "base": "In between (off the averages, no new high)",
-          "breakout": "Breakout (new 20-day closing high)", "extended": "Extended (3+ ATR over the 21-day)"}
-PK_EPI_X = {"broken": 0, "pullback": 1, "base": 2, "breakout": 3, "extended": 4}
-PK_DEFAULTS = {"pkx_years": 2, "pkx_mode": "today", "pkx_min_n": 30, "pkx_hold": 60, "pkx_ext": 3.0, "pkx_near": 1.0}
-PK_MIN_N = 30
-PK_MIN_DATES = 60                           # a path needs this many distinct dates before it is ranked (its t is noise below)
-PK_MARK_COLORS = ["#5b8dee", "#3fd0e0", "#b07cf0", "#f06fb0", "#a8e05c", "#ede8d9"]   # names marked in the funnel
-PK_KEYS = ("trend", "lead", "loc", "trig")
-
-
-def pk_states(P: Dict[str, pd.DataFrame], prm: Dict[str, Any], ind_rs: Optional[pd.DataFrame] = None,
-              ledger_sig: Optional[pd.DataFrame] = None, m30_sig: Optional[pd.DataFrame] = None) -> Dict[str, pd.DataFrame]:
-    """Each name-day's place in every row, from that day's close (dates x names, string codes; '' = not eligible):
-      trend: Stage 2 = close over a rising 150-day (vs 20 sessions ago) with the 50-day over the 150-day; Stage 4 = close
-             under a falling 150-day; anything else is Stage 1 or 3 (basing or topping: no trend either way)
-      lead: RS rating 80+ (IBD-style, across the list), 'lg' if its group's RS is also 80+; 'new' with no rating yet
-      loc: extended (ext_atr+ ATR over the 21-day EMA), else the 8-week pocket (-3% to +6% around a rising 8-week EMA,
-           point in time), else near (within near_atr ATR of a rising 10- or 21-day EMA), else above or below the 21-day
-           EMA (above = 1-3 ATR over it, or over averages that aren't rising; below = under it and not at a rising average)
-      trig: a pocket pivot that day, else a Setup-ledger signal, else a 30-minute trigger (from the 30-min study), else none
-    Eligible: $10+ and $10M+ 20-day dollar volume (the ledger's floors), 260 sessions of history.
-    Also the per-name episode state: extended > breakout (new 20-day closing high) > pullback (pocket or near) >
-    broken (under the 50-day) > base."""
-    C, H, L, V = (P[k].astype(float) for k in ("close", "high", "low", "volume"))
-    idx, cols = C.index, C.columns
-    s50, s150 = C.rolling(50, min_periods=50).mean(), C.rolling(150, min_periods=150).mean()
-    atr = _mc_atr(H, L, C, 14)
-    e10, e21 = C.ewm(span=10, adjust=False).mean(), C.ewm(span=21, adjust=False).mean()
-    dv20 = (C * V).rolling(20, min_periods=15).mean()
-    elig = (C >= float(LG_DEFAULTS["lg_px"])) & (dv20 >= float(LG_DEFAULTS["lg_dv"]) * 1e6) & s150.notna()
-    elig.iloc[:LG_WARMUP] = False
-    s2 = (C > s150) & (s150 > s150.shift(20)) & (s50 > s150)
-    s4 = (C < s150) & (s150 < s150.shift(20))
-    rs = lg_rs_rating(C)
-    lead = np.where(rs >= 80, np.where((ind_rs if ind_rs is not None else rs * np.nan) >= 80, "lg", "rs"), "no")
-    lead = np.where(rs.isna().to_numpy(), "new", lead)          # under 252 sessions: no rating yet, which isn't a low one
-    e8, e8_prev = pv_ema8w(C)
-    ext8 = (C / e8 - 1) * 100
-    pocket = (ext8 >= -3) & (ext8 <= 6) & (e8 > e8_prev)
-    k_near, k_ext = float(prm.get("near_atr", 1.0)), float(prm.get("ext_atr", 3.0))
-    with np.errstate(invalid="ignore", divide="ignore"):
-        d21 = (C - e21) / atr
-        near = (((C - e10).abs() / atr <= k_near) & (e10 > e10.shift(5))) | (((C - e21).abs() / atr <= k_near) & (e21 > e21.shift(5)))
-    ext = d21 >= k_ext
-    loc = np.select([ext, pocket, near, C > e21], ["ext", "pocket", "near", "above"], "below")   # extended first
-    ctx = pv_context(P, {"pp_band": 4.0, "pp_look": 1})
-    pp = ctx["pp_day"].fillna(False).to_numpy()
-    lsig = ledger_sig.reindex(index=idx, columns=cols).fillna(False).to_numpy() if ledger_sig is not None else np.zeros(C.shape, bool)
-    msig = m30_sig.reindex(index=idx, columns=cols).fillna(False).to_numpy() if m30_sig is not None else np.zeros(C.shape, bool)
-    trig = np.select([pp, lsig, msig], ["pp", "ledger", "m30"], "none")
-    E = elig.to_numpy()
-    mk = lambda a: pd.DataFrame(np.where(E, a, ""), index=idx, columns=cols)
-    brk = C >= C.rolling(20, min_periods=20).max()
-    epi = np.select([ext, brk, pocket | near, C < s50], ["extended", "breakout", "pullback", "broken"], "base")
-    return {"trend": mk(np.select([s2, s4], ["s2", "s4"], "s13")), "lead": mk(lead), "loc": mk(loc), "trig": mk(trig), "epi": mk(epi),
-            "elig": elig, "rs": rs, "d21": d21, "ext8": ext8, "atr": atr}
-
-
-def pk_outcomes(P: Dict[str, pd.DataFrame], days: pd.DatetimeIndex, plan: Dict[str, Any], hold: int = 60,
-                cost_bp: float = 10.0) -> Dict[str, np.ndarray]:
-    """A Luk-style trade from every name-day in `days` (the panel's own rows): in at the next open, stop at that
-    day's low (held to 0.5-3 ATR), cut at day 1's close if under the entry, then the plan, out by session `hold` at
-    the latest (so every trade counted is complete: none is dropped for still running). Returns R and the outcome
-    code (run / held / cut; '' for no trade) as dates x names arrays over the whole panel."""
-    O, H, L, C = (P[k].to_numpy(float) for k in ("open", "high", "low", "close"))
-    A = _mc_atr(P["high"], P["low"], P["close"], 14).to_numpy()
-    n, m = C.shape
-    rows = np.flatnonzero(P["close"].index.isin(days))
-    ii, jj = np.meshgrid(rows, np.arange(m), indexing="ij")
-    ii, jj = ii.ravel(), jj.ravel()
-    lvl = L[ii, jj]
-    ok = np.isfinite(lvl) & np.isfinite(C[ii, jj]) & np.isfinite(A[ii, jj])
-    ii, jj, lvl = ii[ok], jj[ok], lvl[ok]
-    rules = sim_trade_rules({"mode": "next_open", "win": 1, "cap": 3.0, "trail_k": 3.0, "tgt": 2.0, "horizon": hold,
-                             "sim_plan": {**plan, "kind": "trim", "fail_n": 1, "fail_r": 0.0, "fail_once": True}},
-                            next(iter(LG_SETUPS)))
-    ma = sim_ma_panel(P["close"], rules)
-    sg = sim_sig_panel(P["close"], rules, P.get("volume"))
-    lab = lg_label(O, H, L, C, A, ii, jj, lvl, "next_open", 1, rules["tgt"], int(hold), 3.0, 0.5, float(cost_bp),
-                   trail=True, trail_kind=rules["kind"], trail_k=rules["trail_k"], ma=ma, mark_open=False, exit_sig=sg,
-                   runner_horizon=int(hold), **sim_label_kw(rules))        # the limit holds after a trim too
-    R = np.full((n, m), np.nan)
-    code = np.full((n, m), "", dtype=object)
-    tr = lab["status"] == 0
-    r = lab["r"]
-    oc = np.where(lab["outcome"] == 5, "cut", np.where((lab["outcome"] == 1) & (lab["hold"] <= 1), "cut",
-                                                       np.where(r >= 2, "run", "held")))
-    R[ii[tr], jj[tr]] = r[tr]
-    code[ii[tr], jj[tr]] = oc[tr]
-    return {"r": R, "code": code}
-
-
-def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], days: pd.DatetimeIndex,
-             rows: Sequence[str] = ("trend", "lead", "loc", "trig")) -> Dict[str, pd.DataFrame]:
-    """The funnel over `days`: one record per eligible name-day with its node in every row (and the outcome when O_ is
-    given), then node stats (count, outcome mix, E[R]) and edge counts between consecutive rows. `arr` marks the day a
-    name arrives on its full route: its route differs from the session before, or it wasn't eligible then. Node rings
-    and E[R] score arrivals into that node (not every sit-day); `n` stays the sit-day count for line thickness."""
-    ix = S["elig"].index.isin(days)
-    recs = {r_: S[r_].to_numpy()[ix].ravel() for r_ in rows}
-    key = S[rows[0]].to_numpy().astype(str)
-    for r_ in rows[1:]:
-        key = np.char.add(np.char.add(key, "|"), S[r_].to_numpy().astype(str))
-    prev = np.vstack([np.full((1, key.shape[1]), ""), key[:-1]])
-    arr = (key != prev) & (S[rows[0]].to_numpy() != "")        # the day a name lands on its route (not the days it stays)
-    # per-row arrivals: the day a name's code in that row changes (rings use these, not sit-days)
-    node_arr = {}
-    for r_ in rows:
-        cur = S[r_].to_numpy().astype(str)
-        prev_r = np.vstack([np.full((1, cur.shape[1]), ""), cur[:-1]])
-        node_arr[r_] = (cur != prev_r) & (cur != "")
-    D = pd.DataFrame(recs)
-    D["date"] = np.repeat(S["elig"].index[ix], S["elig"].shape[1])
-    D["ticker"] = np.tile(S["elig"].columns, int(ix.sum()))
-    D = D[D[rows[0]] != ""]
-    D["arr"] = arr[ix].ravel()[D.index]
-    for r_ in rows:
-        D[f"arr_{r_}"] = node_arr[r_][ix].ravel()[D.index]
-    if O_ is not None:
-        D["r"] = O_["r"][ix].ravel()[D.index]
-        D["out"] = O_["code"][ix].ravel()[D.index]
-    else:
-        D["r"], D["out"] = np.nan, ""
-    D = D.reset_index(drop=True)
-    seq = list(rows) + (["out"] if O_ is not None else [])
-    nodes, edges = [], []
-    for k_, r_ in enumerate(seq):
-        for code, g in D.groupby(r_):
-            if code == "":
-                continue
-            # outcome mix / E[R] on arrivals into this node (full-route arr for the outcome row)
-            if O_ is not None:
-                if r_ == "out":
-                    t = g[(g["out"] != "") & g["arr"].astype(bool)]
-                elif f"arr_{r_}" in g.columns:
-                    t = g[(g["out"] != "") & g[f"arr_{r_}"].astype(bool)]
-                else:
-                    t = g[g["out"] != ""]
-            else:
-                t = g
-            nodes.append({"row": r_, "code": code, "n": len(g), "trades": len(t),
-                          "er": float(t["r"].mean()) if len(t) else np.nan,
-                          **{f"p_{o}": float((t["out"] == o).mean()) if len(t) else np.nan for o in PK_OUT}})
-        if k_ + 1 < len(seq):
-            nx = seq[k_ + 1]
-            g2 = D[(D[r_] != "") & (D[nx] != "")]
-            for (a, b), g in g2.groupby([r_, nx]):
-                # edge E[R]: arrivals onto the destination node (or full-route arr into outcome)
-                if O_ is not None:
-                    if nx == "out":
-                        t = g[(g["out"] != "") & g["arr"].astype(bool)]
-                    elif f"arr_{nx}" in g.columns:
-                        t = g[(g["out"] != "") & g[f"arr_{nx}"].astype(bool)]
-                    else:
-                        t = g[g["out"] != ""]
-                else:
-                    t = g
-                edges.append({"from_row": r_, "from": a, "to_row": nx, "to": b, "n": len(g),
-                              "er": float(t["r"].mean()) if len(t) else np.nan})
-    return {"D": D, "nodes": pd.DataFrame(nodes), "edges": pd.DataFrame(edges), "seq": seq}
-
-
-def pk_paths(D: pd.DataFrame, rows: Sequence[str] = ("trend", "lead", "loc", "trig"), min_n: int = PK_MIN_N,
-             lags: int = 10, min_dates: int = PK_MIN_DATES) -> pd.DataFrame:
-    """Every full path through the stages, scored on arrivals: one trade per name each time it lands on the path (a
-    name parked on a path for 30 days is one trade, not 30 near-copies). Absolute E[R] (`er_date`) is the average of
-    the dates' averages; significance (t, p, q) and ranking use the excess over the same-date baseline (every eligible
-    arrival that day), so shared drift alone cannot clear the bar. Paths with fewer than min_n trades or min_dates
-    distinct dates are dropped (their t is noise)."""
-    t = D[D["out"] != ""]
-    if "arr" in t:
-        t = t[t["arr"].astype(bool)]
-    day_base = t.groupby("date")["r"].mean()                 # same-date baseline: all arrivals that day
-    out = []
-    for key, g in t.groupby(list(rows)):
-        n_d = int(g["date"].nunique())
-        if len(g) < min_n or n_d < min_dates:
-            continue
-        by_date = g.groupby("date")["r"].mean().sort_index()
-        mu = float(by_date.mean()) if len(by_date) else np.nan
-        xs = (by_date - day_base.reindex(by_date.index)).dropna()
-        mu_xs, se = lg_nw(xs.to_numpy(float), lags) if len(xs) else (np.nan, np.nan)
-        t_ = mu_xs / se if se and np.isfinite(se) and se > 0 else np.nan
-        out.append({**dict(zip(rows, key)), "trades": len(g), "dates": n_d, "er": float(g["r"].mean()),
-                    "er_date": mu, "er_xs": mu_xs, "t": t_,
-                    "p": float(1 - _ncdf(t_)) if np.isfinite(t_) else np.nan,
-                    **{f"p_{o}": float((g["out"] == o).mean()) for o in PK_OUT}})
-    T = pd.DataFrame(out)
-    if not len(T):
-        return T
-    T["q"] = lg_bh(T["p"].to_numpy(float))
-    return T.sort_values("er_xs", ascending=False).reset_index(drop=True)
-
-
-def pk_episodes(epi: pd.Series, R: Optional[pd.Series] = None, code: Optional[pd.Series] = None) -> pd.DataFrame:
-    """One name's days collapsed into episodes (runs of one state): start, end, length, the state, the next state,
-    and the trade started on the episode's first day (R, outcome)."""
-    s = epi[epi != ""]
-    if not len(s):
-        return pd.DataFrame(columns=["state", "start", "end", "days", "next", "r", "out"])
-    grp = (s != s.shift()).cumsum()
-    E = s.groupby(grp).agg(state="first").assign(start=s.index.to_series().groupby(grp.to_numpy()).first().to_numpy(),
-                                                    end=s.index.to_series().groupby(grp.to_numpy()).last().to_numpy(),
-                                                    days=s.groupby(grp).size().to_numpy())
-    E["next"] = E["state"].shift(-1).fillna("")
-    E["r"] = R.reindex(E["start"]).to_numpy() if R is not None else np.nan
-    E["out"] = code.reindex(E["start"]).fillna("").to_numpy() if code is not None else ""
-    return E.reset_index(drop=True)
-
-
-def pk_name_graph(E: pd.DataFrame) -> Dict[str, pd.DataFrame]:
-    """A name's plinko: per state the episodes, median days, the outcome mix and E[R] of trades started on entering
-    it; per move (state -> next) how often it happened and its share of the moves out of that state."""
-    if not len(E):
-        return {"nodes": pd.DataFrame(), "edges": pd.DataFrame()}
-    nodes = []
-    for s_, g in E.groupby("state"):
-        t = g[g["out"] != ""]
-        nodes.append({"state": s_, "episodes": len(g), "days_med": float(g["days"].median()), "trades": len(t),
-                      "er": float(t["r"].mean()) if len(t) else np.nan,
-                      **{f"p_{o}": float((t["out"] == o).mean()) if len(t) else np.nan for o in PK_OUT}})
-    mv = E[E["next"] != ""].groupby(["state", "next"]).size().rename("n").reset_index()
-    mv["share"] = mv["n"] / mv.groupby("state")["n"].transform("sum")
-    return {"nodes": pd.DataFrame(nodes), "edges": mv}
-
-
-def _pk_ring_df(nodes: pd.DataFrame, pos: Dict[Tuple[str, str], Tuple[float, float]]) -> pd.DataFrame:
-    rows = []
-    for _, r in nodes.iterrows():
-        key = (r["row"], r["code"]) if "row" in r else (r["state"],)
-        if key not in pos:
-            continue
-        x, y = pos[key]
-        shares = [(o, float(r.get(f"p_{o}", np.nan))) for o in PK_OUT]
-        tot = sum(s for _, s in shares if np.isfinite(s))
-        a0 = 0.0
-        if tot <= 0:
-            rows.append({"x": x, "y": y, "out": "none", "t0": 0.0, "t1": 2 * np.pi, "lbl": ""})
-            continue
-        for o, s_ in shares:
-            if not np.isfinite(s_) or s_ <= 0:
-                continue
-            a1 = a0 + 2 * np.pi * s_ / tot
-            rows.append({"x": x, "y": y, "out": o, "t0": a0, "t1": a1, "lbl": f"{PK_OUT[o]}: {s_:.0%}"})
-            a0 = a1
-    return pd.DataFrame(rows)
-
-
-def pk_positions(seq: Sequence[str], present: Optional[set] = None) -> Dict[Tuple[str, str], Tuple[float, float]]:
-    """Where each node sits: one line per row, nodes spread evenly across the same width. With `present`, a node that
-    holds no name-day (in history or today) is left out, so the picture follows the data: a trigger whose source
-    hasn't been built, or a leadership node no name is in, doesn't take a place."""
-    labels = {r_: lab for r_, _, lab in PK_ROWS}
-    pos: Dict[Tuple[str, str], Tuple[float, float]] = {}
-    for k, r_ in enumerate(seq):
-        codes = [c_ for c_ in labels[r_] if present is None or (r_, c_) in present] or list(labels[r_])
-        gap = min(2.6, 7.2 / max(len(codes) - 1, 1))
-        for i, cde in enumerate(codes):
-            pos[(r_, cde)] = ((i - (len(codes) - 1) / 2) * gap, -k * 1.6)
-    return pos
-
-
-def pk_funnel_chart(F: Dict[str, Any], H: Dict[str, Any], title: str, width: int = 760, hl: Optional[Dict[str, str]] = None,
-                    marks: Optional[List[Tuple[str, Dict[str, str]]]] = None):
-    """Savant-style: rows top to bottom, nodes as rings (history's outcome mix), edges as lines whose width is the
-    count in F (today or history) and whose colour is history's E[R] on that move. hl: a path ({row: code}) traced
-    in a dashed light line, like Savant's selected sequence. Empty nodes are left out and the colour scale spans the
-    moves' own E[R], so the picture changes with the data. marks: names to show where they sit, [(ticker, path)]:
-    each name's nodes circled and its route traced in its own colour, the ticker at its trigger node."""
-    seq = H["seq"]
-    labels = {r_: lab for r_, _, lab in [(a, b, c) for a, b, c in PK_ROWS]}
-    hn = H["nodes"].set_index(["row", "code"]) if len(H["nodes"]) else pd.DataFrame()
-    fn = F["nodes"].set_index(["row", "code"]) if len(F["nodes"]) else pd.DataFrame()
-    pos = pk_positions(seq, set(hn.index) | set(fn.index) | {(r_, c_) for _, pth in (marks or []) for r_, c_ in pth.items()})
-    he = H["edges"].set_index(["from_row", "from", "to_row", "to"]) if len(H["edges"]) else pd.DataFrame()
-    E = []
-    for _, e in F["edges"].iterrows():
-        a, b = (e["from_row"], e["from"]), (e["to_row"], e["to"])
-        if a in pos and b in pos:
-            er = he["er"].get((e["from_row"], e["from"], e["to_row"], e["to"]), np.nan) if len(he) else np.nan
-            E.append({"x": pos[a][0], "y": pos[a][1], "x2": pos[b][0], "y2": pos[b][1], "n": int(e["n"]), "er": er,
-                      "move": f"{labels[a[0]][a[1]]} → {labels[b[0]][b[1]]}"})
-    E = pd.DataFrame(E)
-    N = []
-    for (r_, cde), (x, y) in pos.items():
-        n_now = int(fn["n"].get((r_, cde), 0)) if len(fn) else 0
-        er = float(hn["er"].get((r_, cde), np.nan)) if len(hn) else np.nan
-        tr = int(hn["trades"].get((r_, cde), 0)) if len(hn) else 0
-        if r_ == "out":                                  # outcomes are history's: show each one's share of past trades
-            tot = float(hn["n"].xs("out", level=0).sum()) if len(hn) and "out" in hn.index.get_level_values(0) else 0.0
-            sh_ = (int(hn["n"].get((r_, cde), 0)) / tot) if tot else np.nan
-            txt = f"{labels[r_][cde]}  ·  {sh_:.0%} of trades" if np.isfinite(sh_) else labels[r_][cde]
-        else:
-            txt = f"{labels[r_][cde]}  ·  {n_now:,}"
-        N.append({"x": x, "y": y, "label": labels[r_][cde], "n": n_now, "er": er, "trades": tr,
-                  "txt": txt, "sub": f"E[R] {er:+.2f}" if np.isfinite(er) else ""})
-    N = pd.DataFrame(N)
-    hn_df = H["nodes"].copy()
-    R = _pk_ring_df(hn_df.assign(row=hn_df["row"], code=hn_df["code"]), pos)
-    xs = alt.Scale(domain=[-4.9, 4.9], nice=False)
-    ys = alt.Scale(domain=[-(len(seq) - 1) * 1.6 - 0.6, 0.7], nice=False)
-    X, Y = (lambda f: alt.X(f, scale=xs, axis=None)), (lambda f: alt.Y(f, scale=ys, axis=None))
-    layers = []
-    if len(E):
-        mx = max(E["n"].max(), 1)
-        er_f = np.abs(E["er"].to_numpy(float))
-        er_f = er_f[np.isfinite(er_f)]
-        cd = float(np.clip(np.round(np.quantile(er_f, 0.9), 2), 0.05, 2.0)) if len(er_f) else 0.3
-        layers.append(alt.Chart(E).mark_rule(opacity=0.85, strokeCap="round").encode(
-            x=X("x:Q"), y=Y("y:Q"), x2="x2:Q", y2="y2:Q",
-            strokeWidth=alt.StrokeWidth("n:Q", scale=alt.Scale(domain=[0, mx], range=[0.5, 16]), legend=None),
-            color=alt.Color("er:Q", scale=alt.Scale(domain=[-cd, 0, cd], range=[C_RED, "#5b5a55", C_GREEN], clamp=True),
-                            legend=alt.Legend(title="E[R] on the move", orient="bottom", gradientLength=160)),
-            tooltip=["move", alt.Tooltip("n:Q", title="name-days", format=","), alt.Tooltip("er:Q", title="E[R]", format="+.2f")]))
-    if hl:
-        pts = [pos[(r_, hl[r_])] for r_ in seq if r_ in hl and (r_, hl[r_]) in pos]
-        if len(pts) > 1:
-            HL = pd.DataFrame([{"x": a[0], "y": a[1], "x2": b[0], "y2": b[1]} for a, b in zip(pts[:-1], pts[1:])])
-            layers.append(alt.Chart(HL).mark_rule(color="#ede8d9", strokeDash=[5, 4], strokeWidth=1.6, opacity=0.9).encode(
-                x=X("x:Q"), y=Y("y:Q"), x2="x2:Q", y2="y2:Q"))
-    MK, MP, ML = pk_mark_frames(marks or [], pos, seq)
-    if len(MK):
-        layers.append(alt.Chart(MK).mark_line(strokeWidth=2.6, opacity=0.95).encode(
-            x=X("x:Q"), y=Y("y:Q"), detail="ticker:N", order="o:Q",
-            color=alt.Color("col:N", scale=None), tooltip=["ticker", "where"]))
-    if len(R):
-        layers.append(alt.Chart(R).mark_arc(innerRadius=7, outerRadius=17, stroke="#09090e", strokeWidth=1).encode(
-            x=X("x:Q"), y=Y("y:Q"), theta=alt.Theta("t0:Q", scale=None), theta2="t1:Q",
-            color=alt.Color("out:N", scale=alt.Scale(domain=list(PK_OUT) + ["none"], range=[PK_OUT_COLOR[o] for o in PK_OUT] + ["#3a3a44"]),
-                            legend=alt.Legend(title="Ring: trade outcomes", orient="bottom", titleLimit=300, labelLimit=200,
-                                              labelExpr="{'run': 'ran 2R+', 'held': 'held, under 2R', 'cut': 'cut day 1', 'none': 'no trades'}[datum.label]")),
-            tooltip=[alt.Tooltip("lbl:N", title="outcome")]))
-    if len(N):
-        layers.append(alt.Chart(N).mark_text(dy=-26, fontSize=11, color=C_ACCENT, font="Fira Code, monospace").encode(
-            x=X("x:Q"), y=Y("y:Q"), text="txt:N",
-            tooltip=["label", alt.Tooltip("n:Q", title="names", format=","), alt.Tooltip("trades:Q", title="past trades", format=","),
-                     alt.Tooltip("er:Q", title="E[R], history", format="+.2f")]))
-        layers.append(alt.Chart(N).mark_text(dy=27, fontSize=10, color=C_MUTED, font="Fira Code, monospace").encode(
-            x=X("x:Q"), y=Y("y:Q"), text="sub:N"))
-    if len(MP):
-        layers.append(alt.Chart(MP).mark_point(shape="circle", filled=False, strokeWidth=2.2, opacity=1).encode(
-            x=X("x:Q"), y=Y("y:Q"), size=alt.Size("size:Q", scale=None), color=alt.Color("col:N", scale=None),
-            tooltip=["ticker", "where"]))
-    if len(ML):
-        layers.append(alt.Chart(ML).mark_text(align="left", dx=26, fontSize=12, fontWeight="bold", font="Fira Code, monospace").encode(
-            x=X("x:Q"), y=Y("y:Q"), text="txt:N", color=alt.Color("col:N", scale=None)))
-    return alt.layer(*layers).properties(width=width, height=150 * len(seq), title=title)
-
-
-def pk_mark_frames(marks: List[Tuple[str, Dict[str, str]]], pos: Dict[Tuple[str, str], Tuple[float, float]],
-                   seq: Sequence[str]) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """The marked names as chart frames: the route (one line per name, nudged sideways so names on the same route
-    stay visible), a circle per node (rings grow per name sharing a node) and the ticker by its last node (stacked
-    when several end on the same node)."""
-    lines, pts, labs = [], [], []
-    k_n = max(len(marks), 1)
-    seen: Dict[Tuple[str, str], int] = {}
-    ends: Dict[Tuple[str, str], int] = {}
-    for k, (tkr, path) in enumerate(marks):
-        col = PK_MARK_COLORS[k % len(PK_MARK_COLORS)]
-        nodes = [(r_, path[r_]) for r_ in seq if r_ in path and (r_, path[r_]) in pos]
-        nudge = (k - (k_n - 1) / 2) * 0.06
-        where = " → ".join(dict(next(x[2] for x in PK_ROWS if x[0] == r_))[c_] for r_, c_ in nodes)
-        for o, nd in enumerate(nodes):
-            x, y = pos[nd]
-            lines.append({"ticker": tkr, "o": o, "x": x + nudge, "y": y, "col": col, "where": where})
-            i = seen.get(nd, 0)
-            seen[nd] = i + 1
-            pts.append({"ticker": tkr, "x": x, "y": y, "size": 1500 + 650 * i, "col": col, "where": where})
-        if nodes:
-            x, y = pos[nodes[-1]]
-            j = ends.get(nodes[-1], 0)
-            ends[nodes[-1]] = j + 1
-            labs.append({"x": x, "y": y + 0.08 - 0.15 * j, "txt": f"◀ {tkr}", "col": col})     # stacked, ~14px apart
-    return pd.DataFrame(lines), pd.DataFrame(pts), pd.DataFrame(labs)
-
-
-def pk_name_rows(S: Dict[str, pd.DataFrame], H: Dict[str, Any], paths: pd.DataFrame, day: Any,
-                 tickers: Sequence[str], paths_all: Optional[pd.DataFrame] = None) -> pd.DataFrame:
-    """Where each marked name sits on `day`, and its route's record in history, in the best-paths table's own terms
-    (arrivals, E[R] averaged by date): trades, E[R], the outcome mix and its rank among the ranked paths. paths_all =
-    pk_paths with no minimums, so a thin route still shows its record (and says it is too thin to rank)."""
-    if paths_all is None:
-        paths_all = pk_paths(H["D"], min_n=1, min_dates=1)
-    rec = ({tuple(r[list(PK_KEYS)]): r for _, r in paths_all.iterrows()} if len(paths_all) else {})
-    rows = []
-    rank = ({tuple(r[list(PK_KEYS)]): i + 1 for i, r in paths.iterrows()} if len(paths) else {})
-    for t in tickers:
-        if t not in S["trend"].columns or S["trend"].at[day, t] == "":
-            rows.append({"ticker": t, "route": "not in the funnel that session (price, liquidity or history)"})
-            continue
-        key = tuple(S[r_].at[day, t] for r_ in PK_KEYS)
-        g = rec.get(key)
-        rows.append({"ticker": t, "route": " → ".join(dict(next(x[2] for x in PK_ROWS if x[0] == r_))[c_] for r_, c_ in zip(PK_KEYS, key)),
-                     "state": PK_EPI.get(S["epi"].at[day, t], "").split(" (")[0],
-                     "trades": int(g["trades"]) if g is not None else 0,
-                     "er": float(g["er_date"]) if g is not None else np.nan,
-                     "er_xs": float(g["er_xs"]) if g is not None and "er_xs" in g else np.nan,
-                     "p_run": float(g["p_run"]) * 100 if g is not None else np.nan,
-                     "p_cut": float(g["p_cut"]) * 100 if g is not None else np.nan,
-                     "rank": (f"{rank[key]} of {len(paths)}" if key in rank else "too thin to rank")})
-    return pd.DataFrame(rows)
-
-
-def pk_name_chart(G: Dict[str, pd.DataFrame], current: str, ticker: str, width: int = 760):
-    """One name's plinko: its states on a line from broken to extended, moves forward arching above and back below,
-    width = how often, each ring = the outcome mix of trades started on entering the state."""
-    nodes, edges = G["nodes"], G["edges"]
-    pos = {(s_,): (float(PK_EPI_X[s_]) * 2.0, 0.0) for s_ in PK_EPI}
-    pts = []
-    for k, e in edges.reset_index(drop=True).iterrows():
-        x1, x2 = PK_EPI_X[e["state"]] * 2.0, PK_EPI_X[e["next"]] * 2.0
-        hgt = 0.95 * abs(x2 - x1) * (1 if x2 > x1 else -1)
-        for t in np.linspace(0, 1, 24):
-            pts.append({"edge": k, "o": t, "x": (1 - t) ** 2 * x1 + 2 * (1 - t) * t * (x1 + x2) / 2 + t ** 2 * x2,
-                        "y": 2 * (1 - t) * t * hgt, "n": int(e["n"]), "share": float(e["share"]),
-                        "move": f"{PK_EPI[e['state']].split(' (')[0]} → {PK_EPI[e['next']].split(' (')[0]}"})
-    Pt = pd.DataFrame(pts)
-    xs = alt.Scale(domain=[-1.2, 9.2], nice=False)
-    ys = alt.Scale(domain=[-5.9, 4.1], nice=False)
-    LY = -4.7                                            # the label row, under the backward arches
-    X, Y = (lambda f: alt.X(f, scale=xs, axis=None)), (lambda f: alt.Y(f, scale=ys, axis=None))
-    layers = []
-    if len(Pt):
-        layers.append(alt.Chart(Pt).mark_line(opacity=0.8, color=C_ACCENT2).encode(
-            x=X("x:Q"), y=Y("y:Q"), detail="edge:N", order="o:Q",
-            strokeWidth=alt.StrokeWidth("n:Q", scale=alt.Scale(domain=[0, max(Pt["n"].max(), 1)], range=[0.6, 12]), legend=None),
-            tooltip=["move", alt.Tooltip("n:Q", title="times"), alt.Tooltip("share:Q", title="share of moves out", format=".0%")]))
-    nd = nodes.copy() if len(nodes) else pd.DataFrame(columns=["state"])
-    R = _pk_ring_df(nd.drop(columns=[c for c in ("row",) if c in nd]), pos)
-    if len(R):
-        layers.append(alt.Chart(R).mark_arc(innerRadius=9, outerRadius=22, stroke="#09090e", strokeWidth=1).encode(
-            x=X("x:Q"), y=Y("y:Q"), theta=alt.Theta("t0:Q", scale=None), theta2="t1:Q",
-            color=alt.Color("out:N", scale=alt.Scale(domain=list(PK_OUT) + ["none"], range=[PK_OUT_COLOR[o] for o in PK_OUT] + ["#3a3a44"]),
-                            legend=None), tooltip=[alt.Tooltip("lbl:N", title="outcome")]))
-    lab = []
-    ni = nodes.set_index("state") if len(nodes) else pd.DataFrame()
-    for s_, (x, y) in ((k[0], v) for k, v in pos.items()):
-        ep = int(ni["episodes"].get(s_, 0)) if len(ni) else 0
-        er = float(ni["er"].get(s_, np.nan)) if len(ni) else np.nan
-        dm = float(ni["days_med"].get(s_, np.nan)) if len(ni) else np.nan
-        lab.append({"x": x, "y": LY, "t1": PK_EPI[s_].split(" (")[0] + (" ◀ now" if s_ == current else ""),
-                    "t2": f"{ep} times · {dm:.0f}d" if ep else "never", "t3": f"E[R] {er:+.2f}" if np.isfinite(er) else "",
-                    "cur": s_ == current})
-    Lb = pd.DataFrame(lab)
-    layers.append(alt.Chart(Lb).mark_text(dy=0, fontSize=11, font="Fira Code, monospace").encode(
-        x=X("x:Q"), y=Y("y:Q"), text="t1:N",
-        color=alt.condition("datum.cur", alt.value("#ede8d9"), alt.value(C_ACCENT))))
-    layers.append(alt.Chart(Lb).mark_text(dy=15, fontSize=10, color=C_MUTED, font="Fira Code, monospace").encode(x=X("x:Q"), y=Y("y:Q"), text="t2:N"))
-    layers.append(alt.Chart(Lb).mark_text(dy=28, fontSize=10, color=C_MUTED, font="Fira Code, monospace").encode(x=X("x:Q"), y=Y("y:Q"), text="t3:N"))
-    cur = Lb[Lb["cur"]].assign(y=0.0)
-    if len(cur):
-        layers.append(alt.Chart(cur).mark_point(shape="circle", size=2600, filled=False, color="#ede8d9", strokeWidth=1.5).encode(
-            x=X("x:Q"), y=Y("y:Q")))
-    return alt.layer(*layers).properties(width=width, height=400, title=f"{ticker}: its own plinko (moves right arch above, back below)")
-
-
-def _pk_signals(ss, idx, cols) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame], List[str]]:
-    """Setup-ledger signals and 30-minute triggers from this session's builds, as dates x names flags."""
-    notes = []
-    led = m30 = None
-    res = ss.get("lg_res")
-    run = (res or {}).get("runs", {}).get("list") if res else None
-    if run is not None and run.get("ev") is not None and len(run["ev"]):
-        ev = run["ev"]
-        ev = ev[~ev["setup"].isin(RK_SKIP)]
-        a_ = np.zeros((len(idx), len(cols)), bool)
-        ri, cj = idx.get_indexer(pd.DatetimeIndex(ev["date"])), cols.get_indexer(ev["ticker"].to_numpy())
-        ok = (ri >= 0) & (cj >= 0)
-        a_[ri[ok], cj[ok]] = True
-        led = pd.DataFrame(a_, index=idx, columns=cols)
-    else:
-        notes.append("Setup-ledger signals: build the ledger (Stocks > Setup ledger) to add them")
-    pv = ss.get("_pv_res")
-    if pv is not None and len(pv.get("trades", [])):
-        T = pv["trades"]
-        T = T[(T["trigger"] != "open") & ~T["wide"].astype(bool)]
-        a_ = np.zeros((len(idx), len(cols)), bool)
-        ri, cj = idx.get_indexer(pd.DatetimeIndex(T["date"])), cols.get_indexer(T["ticker"].to_numpy())
-        ok = (ri >= 0) & (cj >= 0)
-        a_[ri[ok], cj[ok]] = True
-        m30 = pd.DataFrame(a_, index=idx, columns=cols)
-    else:
-        notes.append("30-minute triggers: run Stocks > 30-min pivots to add them")
-    return led, m30, notes
-
-
-# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-#  SCORECARD: Stocks > Scorecard. Your own closed trades, graded the way baseball grades a player (Joe Peta, "Trading
-#  Bases": judge the process, and separate skill from the luck of how results bunched up).
-#    1 · The log: every closed share trade (ticker, entry date and price, initial stop, exit date and price, shares),
-#        kept in data/trade_log.csv; typed in, or merged from a CSV.
-#    2 · Run expectancy for trades. Baseball values each base-out state by the runs that follow it and credits a
-#        player with the change he caused. Here each trade's R splits into four parts that add up:
-#          baseline    what buying any eligible name on any day paid (the plinko's history)
-#          entry       the spot's own record less the baseline: the plinko path the name sat on at the prior close
-#          luck        what the plan made from YOUR entry and stop, less the spot's record: this trade's draw
-#          exit        what you made less what the plan would have made from the same entry and stop
-#    3 · Process against outcome: a grade for the decision (the spot, the risk, the chase, the stop, the exit) beside
-#        the result, so a good decision that lost and a bad one that won are told apart.
-#    4 · Cluster luck: the same trades in every order. Where your drawdown and losing streak sit among the reshuffles
-#        is sequence, not skill.
-#    5 · The card: Savant-style percentile bars for entry timing, capture, stop discipline, cut speed, spot selection
-#        and exits against the plan.
-#  The plan = the plinko's Luk-style management from your entry: cut at day 1's close under the entry, then the
-#  Simulation's exit plan, out by session 60.
-# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-TC_FILE = Path(os.getenv("LAB_TRADE_LOG") or (HERE / "data" / "trade_log.csv"))
-TC_COLS = ["ticker", "entry_date", "entry", "init_stop", "exit_date", "exit", "shares", "setup", "note"]
-TC_ALIASES = {"ticker": ("ticker", "symbol", "sym"), "entry_date": ("entry_date", "open_date", "date_in", "buy_date", "opened"),
-              "entry": ("entry", "entry_price", "buy_price", "avg_entry", "price_in", "open_price"),
-              "init_stop": ("init_stop", "stop", "initial_stop", "stop_price"),
-              "exit_date": ("exit_date", "close_date", "date_out", "sell_date", "closed"),
-              "exit": ("exit", "exit_price", "sell_price", "avg_exit", "price_out", "close_price"),
-              "shares": ("shares", "qty", "quantity", "size"), "setup": ("setup", "strategy", "tag"),
-              "note": ("note", "notes", "comment")}
-TC_GRADES = ((85, "A"), (70, "B"), (55, "C"), (40, "D"), (-1, "F"))
-TC_OUT_GRADES = ((2.0, "A"), (0.5, "B"), (-0.5, "C"), (-1.1, "D"), (-np.inf, "F"))
-TC_STOP_SLIP = 1.2                           # a loss worse than this many R = the stop wasn't honoured (or it gapped)
-TC_CHASE = 0.05                              # Zanger's line: no more than 5% past the prior close's level
-TC_RISK_F = 0.01                             # cluster luck: each trade risks 1% of equity
-
-
-def tc_load() -> pd.DataFrame:
-    try:
-        df = pd.read_csv(TC_FILE)
-    except Exception:
-        return pd.DataFrame(columns=TC_COLS)
-    return tc_clean(df)
-
-
-def tc_save(df: pd.DataFrame) -> None:
-    TC_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = TC_FILE.with_suffix(".tmp")
-    tc_clean(df).to_csv(tmp, index=False)
-    os.replace(tmp, TC_FILE)
-
-
-def tc_clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Any trade table as the log's columns: headers matched loosely (TC_ALIASES), dates parsed, tickers upper-cased,
-    rows without a ticker, both dates and both prices dropped, exact repeats removed."""
-    if df is None or not len(df):
-        return pd.DataFrame(columns=TC_COLS)
-    low = {str(c).strip().lower().replace(" ", "_"): c for c in df.columns}
-    out = pd.DataFrame(index=df.index)
-    for k, names in TC_ALIASES.items():
-        src = next((low[n] for n in names if n in low), None)
-        out[k] = df[src] if src is not None else (np.nan if k in ("entry", "init_stop", "exit", "shares") else "")
-    out["ticker"] = out["ticker"].astype(str).str.strip().str.upper()
-    for k in ("entry_date", "exit_date"):
-        out[k] = pd.to_datetime(out[k], errors="coerce").dt.normalize()
-    for k in ("entry", "init_stop", "exit", "shares"):
-        out[k] = pd.to_numeric(out[k], errors="coerce")
-    for k in ("setup", "note"):
-        out[k] = out[k].fillna("").astype(str).replace({"nan": ""})
-    ok = (out["ticker"].str.len() > 0) & (out["ticker"] != "NAN") & out["entry_date"].notna() & out["exit_date"].notna() \
-        & (out["entry"] > 0) & (out["exit"] > 0) & (out["exit_date"] >= out["entry_date"])
-    out = out[ok].drop_duplicates(["ticker", "entry_date", "entry", "exit_date", "exit"])
-    return out.sort_values(["exit_date", "entry_date", "ticker"]).reset_index(drop=True)[TC_COLS]
-
-
-def tc_examples(P: Dict[str, pd.DataFrame], n: int = 60, seed: int = 5) -> pd.DataFrame:
-    """Example trades for a first look: random entries over the last 300 sessions (bought somewhere in the day's range,
-    stop 1 to 2 ATR under), each closed the way a discretionary trader might: stopped, cut on a weak first day, sold
-    into a 2-3R push, held too long, or (one in ten) held through the stop."""
-    C, H, L_, O = (P[k] for k in ("close", "high", "low", "open"))
-    atr = _mc_atr(H, L_, C, 14)
-    g = np.random.default_rng(seed)
-    idx, cols = C.index, list(C.columns)
-    rows, tries = [], 0
-    while len(rows) < n and tries < n * 40:
-        tries += 1
-        t = cols[int(g.integers(len(cols)))]
-        e = int(g.integers(max(len(idx) - 300, 261), len(idx) - 12))
-        a = float(atr[t].iloc[e - 1])
-        hi, lo = float(H[t].iloc[e]), float(L_[t].iloc[e])
-        if not (np.isfinite(a) and a > 0 and np.isfinite(hi) and hi > lo and float(C[t].iloc[e]) >= 5):
-            continue
-        ent = lo + (hi - lo) * float(g.uniform(0.15, 0.95))
-        R = a * float(g.uniform(1.0, 2.0))
-        stop, style = ent - R, g.random()
-        x, px = None, np.nan
-        for k in range(e, min(e + 40, len(idx) - 1)):
-            h_, l_, c_ = float(H[t].iloc[k]), float(L_[t].iloc[k]), float(C[t].iloc[k])
-            if not np.isfinite(c_):
-                continue
-            if k > e and l_ <= stop and style > 0.10:
-                x, px = k, min(stop, float(O[t].iloc[k]) if np.isfinite(O[t].iloc[k]) else stop)
-                break
-            if k == e + 1 and c_ < ent and style > 0.45:
-                x, px = k, c_
-                break
-            if h_ >= ent + R * (2.0 + style) and k > e:
-                x, px = k, ent + R * (2.0 + style)
-                break
-            if k - e >= int(5 + 30 * style):
-                x, px = k, c_
-                break
-        if x is None:
-            continue
-        rows.append({"ticker": t, "entry_date": idx[e], "entry": round(ent, 2), "init_stop": round(stop, 2), "exit_date": idx[x],
-                     "exit": round(float(px), 2), "shares": int(max(1, round(1000 / R))), "setup": "", "note": "example"})
-    return tc_clean(pd.DataFrame(rows))
-
-
-def tc_measure(P: Dict[str, pd.DataFrame], log: pd.DataFrame, plan: Dict[str, Any], hold: int = 60, cost_bp: float = 10.0) -> pd.DataFrame:
-    """Each logged trade measured on the daily bars. R = entry less the initial stop (1.5 ATR assumed, and flagged, when
-    no stop was logged). Entry timing = the share of the entry day's range you saved (1 = bought the low); exit timing
-    the same for the sale (1 = sold the high). MFE and MAE over the hold, the share of the best open profit kept, the
-    sessions held, whether the loss ran past the stop. plan_r = what the plan made from the same entry and stop
-    (lg_label: cut at day 1's close under the entry, then `plan`, out by session `hold`, or marked at the last close
-    when the data ends first, so a recent trade is compared with the plan so far).
-    On the entry day the plan only sees the close and the fill (the day's low may have come before you bought)."""
-    C, H, L_, O = (P[k] for k in ("close", "high", "low", "open"))
-    idx, cols = C.index, C.columns
-    atr = _mc_atr(H, L_, C, 14)
-    d = tc_clean(log).copy()
-    ei = idx.get_indexer(pd.DatetimeIndex(d["entry_date"]))
-    xi = idx.get_indexer(pd.DatetimeIndex(d["exit_date"]))
-    cj = cols.get_indexer(d["ticker"].to_numpy())
-    rows = []
-    for k in range(len(d)):
-        r = d.iloc[k]
-        rec = {**r.to_dict(), "ok": False, "why": ""}
-        if cj[k] < 0:
-            rec["why"] = "not in the loaded list"
-        elif ei[k] < 1 or xi[k] < 0:
-            rec["why"] = "a date isn't a session in the loaded history"
-        else:
-            t, e, x = cols[cj[k]], int(ei[k]), int(xi[k])
-            a = float(atr[t].iloc[e - 1])
-            stop, assumed = float(r["init_stop"]) if np.isfinite(r["init_stop"]) else np.nan, False
-            if not (np.isfinite(stop) and stop < r["entry"]):
-                stop, assumed = r["entry"] - 1.5 * a, True
-            R = r["entry"] - stop
-            hh, ll = H[t].iloc[e:x + 1], L_[t].iloc[e:x + 1]
-            if not (np.isfinite(R) and R > 0 and hh.notna().any()):
-                rec["why"] = "no usable prices or stop for it"
-            else:
-                rng_e, rng_x = float(hh.iloc[0] - ll.iloc[0]), float(hh.iloc[-1] - ll.iloc[-1])
-                mfe, mae = (float(hh.max()) - r["entry"]) / R, (float(ll.min()) - r["entry"]) / R
-                rr = (r["exit"] - r["entry"]) / R - 2 * cost_bp / 1e4 * r["entry"] / R
-                pc = float(C[t].iloc[e - 1])
-                rec.update({"ok": True, "e": e, "x": x, "j": int(cj[k]), "stop": stop, "stop_assumed": assumed, "R": R,
-                            "risk_atr": R / a if a > 0 else np.nan, "r": rr, "hold": x - e + 1,
-                            "entry_eff": float(np.clip((hh.iloc[0] - r["entry"]) / rng_e, 0, 1)) if rng_e > 0 else np.nan,
-                            "exit_eff": float(np.clip((r["exit"] - ll.iloc[-1]) / rng_x, 0, 1)) if rng_x > 0 else np.nan,
-                            "mfe_r": max(mfe, 0.0), "mae_r": min(mae, 0.0),
-                            "capture": float(np.clip(rr / mfe, 0, 1)) if (rr > 0 and mfe > 0) else np.nan,
-                            "past_stop": bool(rr < -TC_STOP_SLIP), "chase": r["entry"] / pc - 1 if pc > 0 else np.nan,
-                            "dollars": (r["exit"] - r["entry"]) * (r["shares"] if np.isfinite(r["shares"]) else 0.0)})
-        rows.append(rec)
-    M = pd.DataFrame(rows)
-    M["plan_r"] = np.nan
-    good = M[M["ok"]] if len(M) else M
-    if len(good):                                           # the plan from the same entry bar, price and stop
-        rules = sim_trade_rules({"mode": "next_open", "win": 1, "cap": 99.0, "trail_k": 3.0, "tgt": 2.0, "horizon": hold,
-                                 "sim_plan": {**plan, "kind": "trim", "fail_n": 1, "fail_r": 0.0, "fail_once": True}},
-                                next(iter(LG_SETUPS)))
-        Oa, Ha, La, Ca = (P[k_].to_numpy(float).copy() for k_ in ("open", "high", "low", "close"))
-        A_ = _mc_atr(H, L_, C, 14).to_numpy()
-        ma_, sg_ = sim_ma_panel(P["close"], rules), sim_sig_panel(P["close"], rules, P.get("volume"))
-        pr = np.full(len(good), np.nan)
-        for q, (_, g_) in enumerate(good.iterrows()):       # one at a time: 'next open' is made your fill, then put back
-            e_, j_ = int(g_["e"]), int(g_["j"])
-            keep, keep_l = Oa[e_, j_], La[e_, j_]
-            Oa[e_, j_] = float(g_["entry"])
-            La[e_, j_] = min(float(g_["entry"]), Ca[e_, j_]) if np.isfinite(Ca[e_, j_]) else keep_l   # the day's low may predate your fill
-            hz_ = int(max(1, min(int(hold), len(Ca) - e_)))    # a recent trade: the plan so far, marked at the last close
-            lab = lg_label(Oa, Ha, La, Ca, A_, np.array([e_ - 1]), np.array([j_]), np.array([float(g_["stop"])]), "next_open", 1,
-                           rules["tgt"], hz_, 99.0, 0.0, float(cost_bp), trail=True, trail_kind=rules["kind"],
-                           trail_k=rules["trail_k"], ma=ma_, mark_open=True, exit_sig=sg_, runner_horizon=hz_,
-                           **sim_label_kw(rules))
-            Oa[e_, j_], La[e_, j_] = keep, keep_l
-            if lab["status"][0] == 0:
-                pr[q] = lab["r"][0]
-        M.loc[good.index, "plan_r"] = pr
-    return M
-
-
-def tc_spots(M: pd.DataFrame, S: Dict[str, pd.DataFrame], paths_all: pd.DataFrame, paths: pd.DataFrame, base_er: float) -> pd.DataFrame:
-    """Where each trade's name sat in the plinko at the close before the entry, and that spot's record: the path's E[R]
-    on arrivals (by date), the baseline (every eligible arrival), the path's rank among the ranked paths as a
-    percentile (100 = the best), and the run-expectancy split of the trade's R: base + entry_v + luck + exit_v = r."""
-    M = M.copy()
-    rec = ({tuple(r[list(PK_KEYS)]): r for _, r in paths_all.iterrows()} if len(paths_all) else {})
-    rank = ({tuple(r[list(PK_KEYS)]): i for i, r in paths.iterrows()} if len(paths) else {})
-    idx = S["trend"].index
-    lab = {r_: dict(next(x[2] for x in PK_ROWS if x[0] == r_)) for r_ in PK_KEYS}
-    out = {k: [] for k in ("spot", "spot_er", "spot_n", "spot_pct", "epi", "loc", "trend")}
-    for _, r in M.iterrows():
-        key = None
-        if r.get("ok") and r["ticker"] in S["trend"].columns:
-            sd = idx[int(r["e"]) - 1]
-            if S["trend"].at[sd, r["ticker"]] != "":
-                key = tuple(S[r_].at[sd, r["ticker"]] for r_ in PK_KEYS)
-        g = rec.get(key) if key else None
-        out["spot"].append(" → ".join(lab[r_][c_] for r_, c_ in zip(PK_KEYS, key)) if key else "")
-        out["spot_er"].append(float(g["er_date"]) if g is not None else np.nan)
-        out["spot_n"].append(int(g["trades"]) if g is not None else 0)
-        out["spot_pct"].append(100.0 * (1 - rank[key] / max(len(paths) - 1, 1)) if key in rank else np.nan)
-        out["epi"].append(PK_EPI.get(S["epi"].at[idx[int(r["e"]) - 1], r["ticker"]], "").split(" (")[0] if key else "")
-        out["loc"].append(key[2] if key else "")
-        out["trend"].append(key[0] if key else "")
-    for k, v in out.items():
-        M[k] = v
-    M["base"] = float(base_er) if np.isfinite(base_er) else np.nan
-    M["entry_v"] = M["spot_er"] - M["base"]
-    M["luck"] = M["plan_r"] - M["spot_er"]
-    M["exit_v"] = M["r"] - M["plan_r"]
-    return M
-
-
-def tc_grade(M: pd.DataFrame) -> pd.DataFrame:
-    """The decision graded apart from the result. Process, 100 points:
-      spot 30   the path's rank among the ranked paths (15 when it has no rank); 0 if extended or in a Stage 4 downtrend
-      risk 15   a stop was logged, and it sat 0.25 to 3 ATR from the entry
-      chase 15  bought no more than 5% over the prior close
-      stop 25   the loss never ran past 1.2R
-      exit 15   a winner kept half or more of its best open profit, or a loser was out within 5 sessions
-    Outcome is the R alone. A-F on each, and the 2 x 2 they make."""
-    M = M.copy()
-    sp = np.where(M["loc"].isin(["ext"]) | (M["trend"] == "s4"), 0.0, np.where(M["spot_pct"].notna(), 0.30 * M["spot_pct"].fillna(0), 15.0))
-    rk = np.where(~M["stop_assumed"].fillna(True).astype(bool) & M["risk_atr"].between(0.25, 3.0), 15.0, 0.0)
-    ch = np.where(M["chase"].fillna(0) <= TC_CHASE, 15.0, 0.0)
-    stp = np.where(M["past_stop"].fillna(False).astype(bool), 0.0, 25.0)
-    win = M["r"] > 0
-    ex = np.where(win, np.where(M["capture"].fillna(0) >= 0.5, 15.0, 15.0 * M["capture"].fillna(0) / 0.5),
-                  np.where(M["hold"].fillna(99) <= 5, 15.0, 5.0))
-    M["g_spot"], M["g_risk"], M["g_chase"], M["g_stop"], M["g_exit"] = sp, rk, ch, stp, ex
-    M["process"] = np.where(M["ok"].fillna(False).astype(bool), sp + rk + ch + stp + ex, np.nan)
-    M["process_grade"] = [next(g for lo, g in TC_GRADES if s > lo) if np.isfinite(s) else "" for s in M["process"]]
-    M["outcome_grade"] = [next(g for lo, g in TC_OUT_GRADES if s >= lo) if np.isfinite(s) else "" for s in M["r"]]
-    good_p, good_o = M["process"] >= 70, M["r"] > 0
-    M["quadrant"] = np.select([M["process"].isna(), good_p & good_o, good_p & ~good_o, ~good_p & good_o],
-                              ["", "Good decision, paid", "Good decision, lost (variance)", "Poor decision, paid (the dangerous kind)"],
-                              "Poor decision, lost")
-    return M
-
-
-def tc_cluster(r: np.ndarray, f: float = TC_RISK_F, sims: int = 5000, seed: int = 21) -> Dict[str, Any]:
-    """Cluster luck: your trades in the order they closed against the same trades in `sims` random orders, each risking
-    f of equity. Order can't change the ending equity much, only the road: the worst drawdown and the longest losing
-    streak. The percentile says how many reshuffles were kinder than what you lived through (50 = an average road)."""
-    r = np.asarray(r, float)
-    r = r[np.isfinite(r)]
-    if len(r) < 3:
-        return {}
-    def road(x):
-        eq = np.cumprod(1 + f * x, axis=-1)
-        full = np.concatenate([np.ones(x.shape[:-1] + (1,)), eq], axis=-1)
-        dd = np.max(1 - full / np.maximum.accumulate(full, axis=-1), axis=-1)
-        lose = (x <= 0).astype(int)
-        run = np.zeros(x.shape[:-1], int)
-        best = np.zeros(x.shape[:-1], int)
-        for k in range(x.shape[-1]):
-            run = (run + 1) * lose[..., k]
-            best = np.maximum(best, run)
-        return dd, best
-    g = np.random.default_rng(seed)
-    perm = np.array([g.permutation(r) for _ in range(sims)])
-    dd_s, st_s = road(perm)
-    dd0, st0 = road(r[None, :])
-    mu, se = float(r.mean()), float(r.std(ddof=1) / math.sqrt(len(r)))
-    return {"n": len(r), "dd": float(dd0[0]), "streak": int(st0[0]), "dd_med": float(np.median(dd_s)), "streak_med": float(np.median(st_s)),
-            "dd_pct": float((dd_s < dd0[0]).mean() * 100), "streak_pct": float((st_s < st0[0]).mean() * 100),
-            "dd_p90": float(np.percentile(dd_s, 90)), "mean_r": mu, "t": mu / se if se > 0 else np.nan,
-            "final": float(np.prod(1 + f * r)), "dd_sims": dd_s}
-
-
-def tc_card(M: pd.DataFrame) -> pd.DataFrame:
-    """The player card: each skill on 0-100 (50 = neutral, more is better) with the number behind it.
-      entry timing   the average share of the entry day's range you saved
-      capture        the median share of a winner's best open profit you kept
-      stop discipline  the share of losers that ended no worse than 1.2R
-      cut speed      the chance a random winner was held longer than a random loser
-      spot selection the average rank of your entry spots among the plinko's ranked paths
-      exits vs plan  the share of trades where your exit beat the plan's from the same entry"""
-    d = M[M["ok"].fillna(False).astype(bool)] if len(M) else M
-    rows = []
-    def add(name, score, detail, n):
-        rows.append({"skill": name, "score": float(np.clip(score, 0, 100)) if np.isfinite(score) else np.nan, "detail": detail, "n": int(n)})
-    if not len(d):
-        return pd.DataFrame(columns=["skill", "score", "detail", "n"])
-    win, los = d[d["r"] > 0], d[d["r"] <= 0]
-    ee = d["entry_eff"].dropna()
-    add("Entry timing", ee.mean() * 100 if len(ee) else np.nan, f"bought {ee.mean():.0%} of the way down the day's range on average" if len(ee) else "", len(ee))
-    cp = win["capture"].dropna()
-    add("Capture", cp.median() * 100 if len(cp) else np.nan, f"kept {cp.median():.0%} of a winner's best open profit (median)" if len(cp) else "", len(cp))
-    add("Stop discipline", (1 - los["past_stop"].mean()) * 100 if len(los) else np.nan,
-        f"{int(los['past_stop'].sum())} of {len(los)} losers ran past {TC_STOP_SLIP:g}R" if len(los) else "", len(los))
-    if len(win) and len(los):
-        hw, hl = win["hold"].to_numpy(float), los["hold"].to_numpy(float)
-        auc = float(((hw[:, None] > hl[None, :]).mean() + 0.5 * (hw[:, None] == hl[None, :]).mean()))
-        add("Cut speed", auc * 100, f"winners held {np.median(hw):.0f} sessions, losers {np.median(hl):.0f} (medians)", len(d))
-    else:
-        add("Cut speed", np.nan, "", 0)
-    sp = d["spot_pct"].dropna() if "spot_pct" in d else pd.Series(dtype=float)
-    add("Spot selection", sp.mean() if len(sp) else np.nan, f"your entries sat on paths ranked {sp.mean():.0f} of 100 on average" if len(sp) else "", len(sp))
-    ev = d["exit_v"].dropna() if "exit_v" in d else pd.Series(dtype=float)
-    add("Exits vs the plan", (ev > 0).mean() * 100 if len(ev) else np.nan,
-        f"your exit beat the plan on {(ev > 0).mean():.0%} of trades; {ev.mean():+.2f}R a trade" if len(ev) else "", len(ev))
-    return pd.DataFrame(rows)
-
-
-def tc_card_chart(card: pd.DataFrame):
-    """Savant's percentile bars: a track from 0 to 100, a dot at the score, blue for poor through grey to red for
-    great (their colours), the number in the dot."""
-    d = card.dropna(subset=["score"]).copy()
-    if not len(d):
-        return None
-    d["lbl"] = d["score"].round().astype(int).astype(str)
-    order = list(d["skill"])
-    y = alt.Y("skill:N", sort=order, title=None, axis=alt.Axis(labelLimit=220, labelFontSize=12))
-    col = alt.Color("score:Q", scale=alt.Scale(domain=[0, 50, 100], range=["#3661ad", "#b9b9b9", "#d22d49"]), legend=None)
-    track = alt.Chart(d.assign(a=0, b=100)).mark_rule(strokeWidth=6, color="#2a2a33", strokeCap="round").encode(x=alt.X("a:Q", title=None, scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(values=[0, 50, 100])), x2="b:Q", y=y)
-    fill = alt.Chart(d.assign(a=0)).mark_rule(strokeWidth=6, strokeCap="round").encode(x="a:Q", x2="score:Q", y=y, color=col)
-    dot = alt.Chart(d).mark_circle(size=620, opacity=1, stroke="#09090e", strokeWidth=1.5).encode(
-        x="score:Q", y=y, color=col, tooltip=["skill", alt.Tooltip("score:Q", format=".0f"), "detail", alt.Tooltip("n:Q", title="trades behind it")])
-    txt = alt.Chart(d).mark_text(fontSize=11, fontWeight="bold", color="#ffffff").encode(x="score:Q", y=y, text="lbl:N")
-    return alt.layer(track, fill, dot, txt).properties(title="Your card: 0 = poor, 50 = neutral, 100 = great")
-
-
-def pk_build(cfg, ab, ss) -> Dict[str, Any]:
-    """The plinko's states, outcomes and flows for the current list and settings, stored in the session (both the
-    Process plinko and the Scorecard read it)."""
-    for k_, v_ in PK_DEFAULTS.items():
-        ss.setdefault(k_, v_)
-    P = ab["P"]
-    n_d = int(ss["pkx_years"]) * 252
-    sig = (ab["asof"], P["close"].shape, int(ss["pkx_years"]), repr(sorted(sim_plan_of(ss).items())),
-           bool(ss.get("lg_res")), bool(ss.get("_pv_res")))
-    grp, _ = resolve_groups(cfg["uni"], int(cfg.get("min_group", 5))) if cfg.get("uni") is not None else ({}, {})
-    ind = industry_rs_panels(P["close"], grp)["ind_rs"] if grp else None
-    led, m30, notes = _pk_signals(ss, P["close"].index, P["close"].columns)
-    S = pk_states(P, {"near_atr": float(ss["pkx_near"]), "ext_atr": float(ss["pkx_ext"])}, ind, led, m30)
-    days = P["close"].index[-n_d:]
-    O_ = pk_outcomes(P, days, sim_plan_of(ss), int(ss["pkx_hold"]))
-    H = pk_flows(S, O_, days)
-    ss["_pk"] = {"sig": sig, "S": S, "O": O_, "H": H, "notes": notes, "days": days, "paths_by_n": {}}
-    return ss["_pk"]
-
-
-def pk_baseline(D: pd.DataFrame) -> float:
-    """E[R] of every eligible arrival with a finished trade, averaged by date: buying any name the day it changes spot."""
-    t = D[(D["out"] != "") & (D["arr"].astype(bool) if "arr" in D else True)]
-    return float(t.groupby("date")["r"].mean().mean()) if len(t) else np.nan
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 #  LEARNED MODELS (PyTorch): Stocks > Breakout model (ORB) and Stocks > Learned ranker.
 #  1. Breakout model: liquid US stocks gapping up 4%+ (Martin Luk's Premarket filters, the whole market, delisted
@@ -15818,7 +14578,6 @@ OB_HEADS = ("intra", "swing")
 OB_DEFAULTS = {"gap": 4.0, "avgvol": 500.0, "pxvol": 50.0, "vol1w": 3.5, "min_px": 3.0, "per_day": 25, "years": 5,
                "cost_bp": 5.0, "tgt": 2.0, "swing_days": 5}
 AR_IDS = tuple(i for i in sorted(ALPHA_FUNCS) if i not in (48, 82, 90))
-AR_H = (5, 10, 20)
 ML_T_USE = 2.5
 
 
@@ -16872,378 +15631,6 @@ def ob_restore_nn(saved: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {**{k: v for k, v in s.items() if k != "state"}, "net": net}
 
 
-# ── 2 · learned ranker ───────────────────────────────────────────────────────────────────────────────────────────
-def ar_panel_prep(P: Dict[str, pd.DataFrame], top_n: int = 1000, min_px: float = 5.0) -> Tuple[Dict[str, pd.DataFrame], pd.DataFrame]:
-    """The day's top_n names by 20-day median dollar volume ($5 and up), known at each close; the panel cut to names
-    that are ever in it, with the typical price standing in for VWAP."""
-    C, V = P["close"].astype("float32"), P["volume"].astype("float32")
-    dv = (C * V).rolling(20, min_periods=15).median()
-    U = (dv.rank(axis=1, ascending=False, method="first") <= top_n) & (C >= min_px)
-    keep = U.any(axis=0)
-    cols = list(U.columns[keep.to_numpy()])
-    Q = {k: P[k][cols].astype("float64") for k in ("open", "high", "low", "close", "volume")}
-    Q["vwap"] = (Q["high"] + Q["low"] + Q["close"]) / 3.0
-    return Q, U[cols]
-
-
-def ar_features(A: Dict[int, pd.DataFrame], P: Dict[str, pd.DataFrame], U: pd.DataFrame) -> Tuple[np.ndarray, List[str]]:
-    """[dates, names, features]: each alpha's percentile across the day's universe, centred (−0.5..0.5; missing = 0),
-    plus dollar-volume and volatility ranks and the market's 20-day return and volatility (equal-weight universe),
-    so the network can learn when an alpha works, not just whether."""
-    feats, names = [], []
-    Um = U.to_numpy()
-
-    def xs_rank(df):
-        x = df.where(U)
-        return (x.rank(axis=1, pct=True) - 0.5).fillna(0.0).to_numpy(np.float32)
-    for aid in AR_IDS:
-        if aid in A:
-            feats.append(xs_rank(A[aid].reindex(index=U.index, columns=U.columns)))
-            names.append(f"a{aid}")
-    C, V = P["close"], P["volume"]
-    r = np.log(C).diff()
-    feats.append(xs_rank((C * V).rolling(20, min_periods=15).median()))
-    names.append("dollar_volume")
-    feats.append(xs_rank(r.rolling(20, min_periods=15).std()))
-    names.append("volatility")
-    mr = r.where(U).mean(axis=1)
-    m20 = mr.rolling(20, min_periods=10).sum()
-    v20 = mr.rolling(20, min_periods=10).std() * math.sqrt(252)
-    for s_, nm in ((m20, "mkt_r20"), (v20, "mkt_vol20")):
-        z = ((s_ - s_.expanding(60).mean()) / s_.expanding(60).std()).fillna(0.0).clip(-4, 4).to_numpy(np.float32)
-        feats.append(np.repeat(z[:, None], U.shape[1], 1) * Um)
-        names.append(nm)
-    return np.stack(feats, axis=2), names
-
-
-def ar_targets(P: Dict[str, pd.DataFrame], U: pd.DataFrame, hs: Sequence[int] = AR_H) -> Tuple[np.ndarray, np.ndarray]:
-    """Forward returns from the next open to the close h sessions later (the last close if the name stopped trading
-    before then: delisted names count), raw and as centred cross-sectional ranks within the day's universe."""
-    O, C = P["open"], P["close"]
-    raw, rk = [], []
-    for h in hs:
-        exitp = C.ffill(limit=h).shift(-h)
-        f = (exitp / O.shift(-1) - 1).where(U)
-        raw.append(f.to_numpy(np.float32))
-        rk.append((f.rank(axis=1, pct=True) - 0.5).to_numpy(np.float32))
-    return np.stack(raw, axis=2), np.stack(rk, axis=2)
-
-
-def ar_net(torch, n_in: int, n_out: int = len(AR_H)):
-    nn = torch.nn
-    return nn.Sequential(nn.Linear(n_in, 64), nn.GELU(), nn.Dropout(0.1), nn.Linear(64, 32), nn.GELU(),
-                         nn.Linear(32, n_out))
-
-
-def ar_ic_loss(torch, pred, y, mask):
-    """Minus the average Pearson correlation between the score and the target rank, per date and horizon (an IC
-    loss): pred, y, mask are [dates, names, horizons]."""
-    m = mask.float()
-    cnt = m.sum(dim=1, keepdim=True).clamp(min=2.0)
-    pc = (pred - (pred * m).sum(1, keepdim=True) / cnt) * m
-    yc = (y - (y * m).sum(1, keepdim=True) / cnt) * m
-    cov = (pc * yc).sum(1)
-    den = torch.sqrt((pc * pc).sum(1) * (yc * yc).sum(1)).clamp(min=1e-8)
-    ok = (m.sum(1) >= 20).float()
-    return -((cov / den) * ok).sum() / ok.sum().clamp(min=1.0)
-
-
-def ar_fit_nn(X: np.ndarray, Yr: np.ndarray, dates_tr: np.ndarray, dates_va: np.ndarray, epochs: int = 25,
-              seed: int = 7, lr: float = 1e-3, batch_dates: int = 16, patience: int = 4) -> Optional[Dict[str, Any]]:
-    """Trains on whole dates (each batch a set of days, the loss the average IC across them); the validation dates
-    (the latest of the training period) decide early stopping."""
-    torch = _torch()
-    if torch is None or len(dates_tr) < 60:
-        return None
-    torch.manual_seed(seed)
-    rng = np.random.default_rng(seed)
-    net = ar_net(torch, X.shape[2], Yr.shape[2])
-    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
-
-    def batch_loss(ds):
-        xb = torch.tensor(X[ds])
-        yb = torch.tensor(np.nan_to_num(Yr[ds], nan=0.0))
-        mb = torch.tensor(np.isfinite(Yr[ds]) & (np.abs(X[ds]).sum(axis=2, keepdims=True) > 0))
-        return ar_ic_loss(torch, net(xb), yb, mb)
-    best, best_state, bad, ep = -np.inf, None, 0, 0
-    for ep in range(epochs):
-        net.train()
-        perm = rng.permutation(dates_tr)
-        for b in range(0, len(perm), batch_dates):
-            opt.zero_grad()
-            batch_loss(perm[b:b + batch_dates]).backward()
-            opt.step()
-        net.eval()
-        with torch.no_grad():
-            vic = -float(np.mean([float(batch_loss(dates_va[b:b + 32])) for b in range(0, len(dates_va), 32)]))
-        if vic > best + 1e-5:
-            best, bad = vic, 0
-            best_state = {k: v.detach().clone() for k, v in net.state_dict().items()}
-        else:
-            bad += 1
-            if bad >= patience:
-                break
-    if best_state is not None:
-        net.load_state_dict(best_state)
-    net.eval()
-    return {"net": net, "val_ic": best, "epochs": ep + 1}
-
-
-def ar_predict_nn(model: Dict[str, Any], X: np.ndarray, ds: np.ndarray) -> np.ndarray:
-    torch = _torch()
-    out = []
-    with torch.no_grad():
-        for b in range(0, len(ds), 64):
-            out.append(model["net"](torch.tensor(X[ds[b:b + 64]])).numpy())
-    return np.concatenate(out, axis=0)
-
-
-def ar_ridge(X: np.ndarray, Yr: np.ndarray, ds: np.ndarray, lam: float = 10.0) -> np.ndarray:
-    """Ridge on the same inputs, every horizon at once (closed form): the linear benchmark."""
-    x = X[ds].reshape(-1, X.shape[2]).astype(np.float64)
-    y = Yr[ds].reshape(-1, Yr.shape[2]).astype(np.float64)
-    ok = np.isfinite(y).all(axis=1) & (np.abs(x).sum(axis=1) > 0)
-    x, y = x[ok], y[ok]
-    return np.linalg.solve(x.T @ x + lam * len(x) / 1000 * np.eye(x.shape[1]), x.T @ y)
-
-
-def ar_composite(A: Dict[int, pd.DataFrame], U: pd.DataFrame) -> np.ndarray:
-    """The lab's alpha composite (category percentiles, momentum-weighted, mean reversion inverted), computed on the
-    day's universe only: the rule the network has to beat."""
-    Am = {k: v.reindex(index=U.index, columns=U.columns).where(U) for k, v in A.items() if k in SELECTED}
-    fr = composite_frames(Am)
-    return (fr["raw"].rank(axis=1, pct=True) - 0.5).to_numpy(np.float32)
-
-
-def ar_daily_ic(score: np.ndarray, Yr: np.ndarray, ds: np.ndarray, hj: int) -> np.ndarray:
-    """Per date, the rank correlation of a score with the forward-return rank."""
-    out = np.full(len(ds), np.nan)
-    for k, d in enumerate(ds):
-        s, y = score[d], Yr[d, :, hj]
-        ok = np.isfinite(s) & np.isfinite(y) & (s != 0)
-        if ok.sum() < 30:
-            continue
-        a = pd.Series(s[ok]).rank().to_numpy()
-        b = pd.Series(y[ok]).rank().to_numpy()
-        out[k] = float(np.corrcoef(a, b)[0, 1])
-    return out
-
-
-def ar_long_short(score: np.ndarray, Yraw: np.ndarray, ds: np.ndarray, h: int, hj: int, cost_bp: float = 10.0,
-                  q: float = 0.1) -> Dict[str, float]:
-    """Top decile less bottom decile, held h sessions, rebalanced every h sessions (non-overlapping), equal weight.
-    Turnover = the share of each leg replaced at a rebalance; costs = cost_bp a side on what turns over."""
-    rets, turns, prev = [], [], None
-    for d in ds[::h]:
-        s, y = score[d], Yraw[d, :, hj]
-        ok = np.isfinite(s) & np.isfinite(y) & (s != 0)
-        if ok.sum() < 50:
-            continue
-        idx = np.flatnonzero(ok)
-        k = max(int(len(idx) * q), 5)
-        order = idx[np.argsort(s[idx])]
-        lo, hi = set(order[:k]), set(order[-k:])
-        g = float(np.mean(y[list(hi)]) - np.mean(y[list(lo)]))
-        t = 1.0 if prev is None else 0.5 * ((1 - len(hi & prev[1]) / k) + (1 - len(lo & prev[0]) / k))
-        rets.append(g - 2 * 2 * cost_bp / 1e4 * t)
-        turns.append(t)
-        prev = (lo, hi)
-    r = np.array(rets)
-    if len(r) < 4:
-        return {"periods": len(r)}
-    ppy = 252 / h
-    return {"periods": len(r), "ls_net": float(r.mean()), "ls_ann": float(r.mean() * ppy),
-            "sharpe": float(r.mean() / r.std(ddof=1) * math.sqrt(ppy)) if r.std(ddof=1) > 0 else np.nan,
-            "turnover": float(np.mean(turns[1:])) if len(turns) > 1 else np.nan,
-            "maxdd": float((np.cumsum(r) - np.maximum.accumulate(np.cumsum(r))).min())}
-
-
-def ar_walk_forward(X: np.ndarray, Yr: np.ndarray, Yraw: np.ndarray, comp: np.ndarray, dates: pd.DatetimeIndex,
-                    warm: int = 260, min_train: int = 250, test_len: int = 126, use_nn: bool = True,
-                    progress=None) -> Dict[str, Any]:
-    """Half-year test blocks after the warm-up and a minimum training span. Each block's models train on dates before
-    the block less the longest horizon plus an embargo of 5 sessions; the latest 15% of those dates validate."""
-    n = len(dates)
-    H = max(AR_H)
-    have = np.isfinite(Yr[:, :, 0]).sum(axis=1) >= 50
-    first = warm + min_train
-    blocks = [(s, min(s + test_len, n)) for s in range(first, n, test_len)]
-    S = {w: np.full(X.shape[:2] + (len(AR_H),), np.nan, np.float32) for w in ("nn", "ridge", "gbm")}
-    info = []
-    gk = _gbm_kind()
-    for bi, (s, e) in enumerate(blocks):
-        if progress is not None:
-            progress(bi / max(len(blocks), 1), f"Block {bi + 1} of {len(blocks)}: {dates[s]:%b %Y}")
-        tr = np.array([d for d in range(warm, max(s - H - 5, warm)) if have[d]])
-        te = np.array([d for d in range(s, e) if np.abs(X[d]).sum() > 0])
-        if len(tr) < 60 or not len(te):
-            continue
-        nv = max(int(len(tr) * 0.15), 20)
-        rec = {"block": bi + 1, "start": dates[s], "end": dates[e - 1], "train_days": len(tr)}
-        if use_nn:
-            mdl = ar_fit_nn(X, Yr, tr[:-nv], tr[-nv:])
-            if mdl is not None:
-                S["nn"][te] = ar_predict_nn(mdl, X, te)
-                rec["nn_epochs"], rec["nn_val_ic"] = mdl["epochs"], mdl["val_ic"]
-        W = ar_ridge(X, Yr, tr)
-        S["ridge"][te] = X[te] @ W.astype(np.float32)
-        if gk:
-            sub = tr[::max(1, len(tr) // 150)]
-            xx = X[sub].reshape(-1, X.shape[2])
-            for hj in range(len(AR_H)):
-                yy = Yr[sub, :, hj].reshape(-1)
-                ok = np.isfinite(yy) & (np.abs(xx).sum(axis=1) > 0)
-                g = ml_gbm_fit(xx[ok], yy[ok], kind="reg")
-                S["gbm"][te, :, hj] = ml_gbm_predict(g, X[te].reshape(-1, X.shape[2]), "reg").reshape(len(te), -1)
-        info.append(rec)
-    for w in S:
-        S[w][np.abs(X).sum(axis=2) == 0] = np.nan
-    test_days = np.array(sorted({d for b in info for d in range(dates.get_loc(b["start"]), dates.get_loc(b["end"]) + 1)}))
-    return {"scores": S, "comp": comp, "test_days": test_days, "blocks": pd.DataFrame(info), "gbm": gk,
-            "nn": use_nn and _torch() is not None}
-
-
-def ar_score(wf: Dict[str, Any], Yr: np.ndarray, Yraw: np.ndarray, dates: pd.DatetimeIndex, cost_bp: float = 10.0
-             ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Per horizon and method: mean daily IC with its Newey-West t, IC by year, the net decile long-short, and the
-    network's paired IC edge over the composite (and over ridge and the trees), with a verdict."""
-    ds = wf["test_days"]
-    rows, ics = [], {}
-    methods = {"composite": np.repeat(wf["comp"][:, :, None], len(AR_H), axis=2)}
-    for w in ("nn", "gbm", "ridge"):
-        if np.isfinite(wf["scores"][w][ds]).any():
-            methods[w] = wf["scores"][w]
-    for hj, h in enumerate(AR_H):
-        for w, S in methods.items():
-            ic = ar_daily_ic(S[:, :, hj], Yr, ds, hj)
-            ics[(w, h)] = ic
-            mu, se = lg_nw(ic, h)
-            ls = ar_long_short(S[:, :, hj], Yraw, ds, h, hj, cost_bp)
-            rows.append({"horizon": h, "method": w, "days": int(np.isfinite(ic).sum()), "ic": mu,
-                         "t_ic": mu / se if se and se > 0 else np.nan, "ic_ir": mu / np.nanstd(ic) * math.sqrt(252 / h)
-                         if np.nanstd(ic) > 0 else np.nan, **ls})
-    tab = pd.DataFrame(rows)
-    ver = []
-    for h in AR_H:
-        rec = {"horizon": h}
-        for w in ("composite", "nn", "gbm", "ridge"):
-            if (w, h) in ics:
-                mu_, se_ = lg_nw(ics[(w, h)], h)
-                rec[f"ic_{w}"], rec[f"t_ic_{w}"] = mu_, (mu_ / se_ if se_ and se_ > 0 else np.nan)
-        for w in ("nn", "gbm", "ridge"):
-            if (w, h) not in ics:
-                continue
-            dif = ics[(w, h)] - ics[("composite", h)]
-            mu, se = lg_nw(dif, h)
-            x = dif[np.isfinite(dif)]
-            half = len(x) // 2
-            rec[f"{w}_vs_comp"], rec[f"t_{w}_vs_comp"] = mu, (mu / se if se and se > 0 else np.nan)
-            rec[f"halves_{w}"] = bool(len(x) > 20 and x[:half].mean() > 0 and x[half:].mean() > 0)
-        for w in ("gbm", "ridge"):
-            if ("nn", h) in ics and (w, h) in ics:
-                mu, se = lg_nw(ics[("nn", h)] - ics[(w, h)], h)
-                rec[f"nn_vs_{w}"], rec[f"t_nn_vs_{w}"] = mu, (mu / se if se and se > 0 else np.nan)
-        rec["verdict"] = ar_verdict(rec)
-        ver.append(rec)
-    yr = []
-    for (w, h), ic in ics.items():
-        s = pd.Series(ic, index=dates[ds]).dropna()
-        for y_, g in s.groupby(s.index.year):
-            yr.append({"method": w, "horizon": h, "year": int(y_), "ic": float(g.mean()), "days": len(g)})
-    return tab, pd.DataFrame(ver).merge(pd.DataFrame(yr).pivot_table(index="horizon", columns=["method", "year"], values="ic")
-                                          .pipe(lambda x: x.set_axis([f"{a} {b}" for a, b in x.columns], axis=1))
-                                          .reset_index(), on="horizon", how="left") if yr else pd.DataFrame(ver)
-
-
-def ar_verdict(r: Dict[str, Any]) -> str:
-    """A method replaces the composite only if it beats it (paired daily IC, t >= 2.5, both halves) AND its own IC is
-    reliably positive (t >= 2): beating a composite that happens to be wrong isn't enough."""
-    def ok(w):
-        return (_n(r.get(f"t_{w}_vs_comp"), 0) >= ML_T_USE and bool(r.get(f"halves_{w}"))
-                and _n(r.get(f"t_ic_{w}"), 0) >= 2.0)
-    lab = {"nn": "USE THE NETWORK", "gbm": "USE THE TREES", "ridge": "USE THE LINEAR MODEL"}
-    good = [w for w in ("nn", "gbm", "ridge") if ok(w)]
-    if "nn" in good and (_n(r.get("t_nn_vs_ridge"), 0) < 0 or _n(r.get("t_nn_vs_gbm"), 0) < 0):
-        good.remove("nn")                                    # the network has to at least match the simpler models
-    if good:
-        return lab[max(good, key=lambda w: _n(r.get(f"ic_{w}"), -9))]
-    if _n(r.get("t_ic_composite"), 0) <= -2.0:
-        return "COMPOSITE IS WRONG HERE"
-    return "KEEP THE COMPOSITE"
-
-
-def ar_fit_final(X: np.ndarray, Yr: np.ndarray, dates: pd.DatetimeIndex, warm: int = 260, use_nn: bool = True) -> Dict[str, Any]:
-    have = np.isfinite(Yr[:, :, 0]).sum(axis=1) >= 50
-    tr = np.array([d for d in range(warm, len(dates)) if have[d]])
-    out: Dict[str, Any] = {"built": datetime.now().isoformat(timespec="seconds"), "n_days": len(tr)}
-    if use_nn and len(tr) >= 80:
-        nv = max(int(len(tr) * 0.15), 20)
-        mdl = ar_fit_nn(X, Yr, tr[:-nv], tr[-nv:])
-        if mdl is not None:
-            out["nn_state"] = {k: v.cpu().numpy() for k, v in mdl["net"].state_dict().items()}
-            out["n_in"] = X.shape[2]
-    out["ridge"] = ar_ridge(X, Yr, tr) if len(tr) else None
-    return out
-
-
-def ar_restore_nn(saved: Dict[str, Any]):
-    torch = _torch()
-    if torch is None or not saved or "nn_state" not in saved:
-        return None
-    net = ar_net(torch, int(saved["n_in"]))
-    net.load_state_dict({k: torch.tensor(v) for k, v in saved["nn_state"].items()})
-    net.eval()
-    return {"net": net}
-
-
-def ar_run(P: Dict[str, pd.DataFrame], top_n: int = 1000, cost_bp: float = 10.0, use_nn: bool = True,
-           progress=None) -> Dict[str, Any]:
-    """The whole pipeline: universe, alphas, features, targets, walk-forward, scores, the final model and today's
-    scores."""
-    def pg(f, t):
-        if progress is not None:
-            progress(f, t)
-    pg(0.02, "Universe: the day's most-traded names")
-    Q, U = ar_panel_prep(P, top_n)
-    pg(0.08, f"Alphas on {U.shape[1]:,} names x {U.shape[0]:,} days")
-    A = compute_alphas(Q, {}, True, 5, ids=list(AR_IDS))
-    pg(0.30, "Features and targets")
-    X, fnames = ar_features(A, Q, U)
-    Yraw, Yr = ar_targets(Q, U)
-    comp = ar_composite(A, U)
-    dates = U.index
-    del A
-    wf = ar_walk_forward(X, Yr, Yraw, comp, dates, use_nn=use_nn,
-                         progress=(lambda f, t: pg(0.35 + 0.5 * f, t)) if progress is not None else None)
-    tab, ver = ar_score(wf, Yr, Yraw, dates, cost_bp)
-    pg(0.88, "The final model on every date")
-    final = ar_fit_final(X, Yr, dates, use_nn=use_nn)
-    last = len(dates) - 1
-    today = pd.DataFrame({"ticker": U.columns, "in_universe": U.iloc[-1].to_numpy(),
-                          "composite": comp[last]}).set_index("ticker")
-    net = ar_restore_nn(final)
-    if net is not None:
-        sc = ar_predict_nn(net, X, np.array([last]))[0]
-        for hj, h in enumerate(AR_H):
-            today[f"nn_{h}"] = sc[:, hj]
-    if final.get("ridge") is not None:
-        rs = X[last] @ final["ridge"].astype(np.float32)
-        for hj, h in enumerate(AR_H):
-            today[f"ridge_{h}"] = rs[:, hj]
-    today = today[today["in_universe"]]
-    for c_ in [c for c in today.columns if c.startswith(("nn_", "ridge_"))] + ["composite"]:
-        today[f"{c_}_pct"] = today[c_].rank(pct=True) * 100
-    ic_daily = {}
-    for w in ("nn", "gbm", "ridge"):
-        if np.isfinite(wf["scores"][w][wf["test_days"]]).any():
-            ic_daily[w] = pd.Series(ar_daily_ic(wf["scores"][w][:, :, 1], Yr, wf["test_days"], 1), index=dates[wf["test_days"]])
-    ic_daily["composite"] = pd.Series(ar_daily_ic(comp, Yr, wf["test_days"], 1), index=dates[wf["test_days"]])
-    return {"table": tab, "verdict": ver, "blocks": wf["blocks"], "today": today, "asof": dates[-1], "features": fnames,
-            "n_names": U.shape[1], "n_days": len(dates), "top_n": top_n, "gbm": wf["gbm"], "nn": wf["nn"],
-            "ic_daily": pd.DataFrame(ic_daily), "final": final, "built": datetime.now().isoformat(timespec="seconds"),
-            "cost_bp": cost_bp}
-
-
 # ── today's breaks ───────────────────────────────────────────────────────────────────────────────────────────────
 def ob_context_today(P: Dict[str, pd.DataFrame], names: List[str], today: date, opens: Dict[str, float]) -> pd.DataFrame:
     """Prior-close context for today's gappers, computed exactly as in training: the panel plus a row for today with
@@ -17477,71 +15864,6 @@ embargo). Kakushadze (2016), "101 formulaic alphas". Breiman (2001), "Random for
 (permutation importance). Benjamini and Hochberg (1995), "Controlling the false discovery rate", *JRSS B* 57.
 Martin Luk's screener settings from martinluk.com (unofficial).
 """
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  ALPHAS BY TRADE  (Stocks > Alphas by trade)
-#  Which of the engine's alpha categories matter for which kind of trade, and why. Every trade the lab has scored
-#  (the Setup ledger, Bull and Bear spreads, the breakout model's gap-up trades) gets the engine's 27 alphas, six
-#  category scores and the composite at the signal close (the gap trades: the prior close), each as a percentile of
-#  that day's 1,000 most-traded names. Setups are grouped into trade types (breakouts, pullbacks, rebounds, gaps,
-#  shorts...). For each type and input: does R rise or fall from the bottom of the crowd to the top, within setups
-#  (each setup's own average R removed, so the mix of setups can't fake an effect), with standard errors clustered
-#  by date, the same sign in both halves of the history, and Benjamini-Hochberg q across every test. Each category
-#  then gets a reading: what high and low mean for its alphas, which alpha leads it, and what that says about the
-#  trade, next to the usual reading where there is one (mean reversion for shorts and rebounds, VWAP and coils for
-#  breakouts), so the data can agree or not.
-#  Descriptive: an association in the ledger's own history, not a tested prediction (the breakout model's section 3
-#  tests that out of sample).
-# ═══════════════════════════════════════════════════════════════════════════
-
-AM_TYPE_ORDER = ["Breakout", "Tight base / launch pad", "Pullback in trend", "Rebound / oversold", "Trend signal",
-                 "Gap / episodic pivot", "Gap-up ORB, intraday", "Gap-up ORB, swing", "Short: failed bounce",
-                 "Short: breakdown", "Short: overbought fade", "Short: gap down", "Baseline: long ledger",
-                 "Baseline: bull spreads", "Baseline: bear spreads"]
-AM_TYPE_DESC = {
-    "Breakout": "buying strength through a level: 20/55-day highs, RS-line breakouts, thrusts, reclaiming the averages",
-    "Tight base / launch pad": "buying a coil: averages bunched under price (LaunchPads), the 8-week pocket",
-    "Pullback in trend": "buying a dip inside an uptrend: to the 40-day, MACD hooks and fly-bys, Holy Grail, box trades",
-    "Rebound / oversold": "buying weakness for a snap-back: mean-reversion dips, Turtle Soup, 80-20, Taylor, divergences",
-    "Trend signal": "trend-change crosses: MACD zero and signal crosses, EMA 20/200",
-    "Gap / episodic pivot": "gap-ups and volume pivots (Stockbee's EP 9M, 4%+ on 3x volume)",
-    "Gap-up ORB, intraday": "the breakout model's gap-up opening-range breaks, 2R by the close",
-    "Gap-up ORB, swing": "the breakout model's gap-up opening-range breaks, 2R within five sessions",
-    "Short: failed bounce": "shorting a bounce that fails at falling averages (O'Neil's failed rally, Luk's fade)",
-    "Short: breakdown": "shorting a break lower: the first 50-day break on volume, Stage 4 20-day lows",
-    "Short: overbought fade": "shorting names the mean-reversion alphas call overbought (in a downtrend or topped leader)",
-    "Short: gap down": "shorting a negative episodic pivot",
-    "Baseline: long ledger": "any uptrend name, any day (the long ledger's reference)",
-    "Baseline: bull spreads": f"any name over a rising {BL_MA}-day (the bull spreads' reference)",
-    "Baseline: bear spreads": "any name under a falling 50-day (the bear spreads' reference)",
-}
-AM_TYPES: Dict[str, str] = {
-    "bl:breakout55": "Breakout", "bl:dc20_up": "Breakout", "trend:dc20": "Breakout", "trend:dc55": "Breakout",
-    "rs8:rsnh_brk": "Breakout", "macd:rally": "Breakout", "tl:power3": "Breakout", "zg:vol": "Breakout", "zg:quiet": "Breakout",
-    "vw:reclaim": "Breakout", "vw:cross_raw": "Breakout", "vw:pinch": "Tight base / launch pad",
-    "vw:pull_lo": "Pullback in trend", "vw:pull_ev": "Pullback in trend",
-    "tl:full": "Tight base / launch pad", "tl:short": "Tight base / launch pad", "tl:deepvue": "Tight base / launch pad",
-    "rs8:pocket": "Tight base / launch pad",
-    "bl:pullback_ma": "Pullback in trend", "macd:pullback": "Pullback in trend", "macd:flyby": "Pullback in trend",
-    "macd:flyby_adx": "Pullback in trend", "macd:kiss": "Pullback in trend", "macd:overrun": "Pullback in trend",
-    "macd:impulse": "Pullback in trend", "lbr:holy_grail": "Pullback in trend", "lbr:sma5_flip": "Pullback in trend",
-    "lbr:wizard_rhythm": "Pullback in trend", "rs8:box": "Pullback in trend",
-    "bl:mrv_dip": "Rebound / oversold", "bl:lead_mrv": "Rebound / oversold", "bl:group_dip": "Rebound / oversold",
-    "lbr:turtle_soup": "Rebound / oversold", "lbr:eighty_twenty": "Rebound / oversold", "lbr:taylor": "Rebound / oversold",
-    "macd:bulldiv": "Rebound / oversold",
-    "pb:ibs": "Rebound / oversold", "pb:rsi2": "Rebound / oversold", "pb:down3": "Rebound / oversold",
-    "pb:low5": "Rebound / oversold",
-    "macd:zero": "Trend signal", "macd:cross": "Trend signal", "trend:ema_x": "Trend signal",
-    "macd:bullx_raw": "Trend signal", "macd:zerox_raw": "Trend signal",
-    "gap:hi_any": "Gap / episodic pivot", "gap:hi_strong": "Gap / episodic pivot", "gap:hi_faded": "Gap / episodic pivot",
-    "gap:in_any": "Gap / episodic pivot", "gap:in_strong": "Gap / episodic pivot", "gap:in_faded": "Gap / episodic pivot",
-    "ep:9m": "Gap / episodic pivot", "ep:9m_dcr": "Gap / episodic pivot", "bl:ep_up": "Gap / episodic pivot",
-    "br:fl_rally_fail": "Short: failed bounce", "br:luk_fade": "Short: failed bounce", "br:ema_reject": "Short: failed bounce",
-    "br:fl_break50": "Short: breakdown", "br:dc20_dn": "Short: breakdown",
-    "br:fl_mrv": "Short: overbought fade", "br:mrv_fade": "Short: overbought fade",
-    "br:ep_down": "Short: gap down",
-}
 AM_CAT_LABEL = {"MOM": "Momentum", "MRV": "Mean reversion", "VOL": "Volume", "CMP": "Compression", "CND": "Candle",
                 "VWP": "VWAP"}
 AM_CAT_SIDES = {   # what high and low percentiles mean for each category's selected alphas (VWAP = typical price)
@@ -17558,81 +15880,6 @@ AM_CAT_SIDES = {   # what high and low percentiles mean for each category's sele
     "VWP": ("closing under VWAP (low in the day's range), over the last few days",
             "closing over VWAP (strong in the day's range)"),
 }
-AM_ALPHA_SIDES = {
-    1: ("the 5-day up-day high a few days old", "a fresh 5-day high"),
-    2: ("volume rising on red candles", "volume rising on green candles"),
-    4: ("the low at the bottom of its 9-day range", "the low at the top of its 9-day range"),
-    5: ("opened under its 10-day average price, or closed weak vs VWAP", "opened over its 10-day average and closed strong"),
-    6: ("volume rising as the open falls", "volume rising with the open"),
-    7: ("a big 7-day drop on above-average volume", "a 7-day rise on volume, or quiet volume"),
-    8: ("5-day momentum slowing vs 10 days earlier", "5-day momentum accelerating"),
-    9: ("a 5-day up streak continuing, or a down day in chop", "a 5-day down streak, or an up day in chop"),
-    10: ("a 4-day up streak continuing, or a down day in chop", "a 4-day down streak, or an up day in chop"),
-    11: ("closes under VWAP over 3 days with volume rising", "closes over VWAP with volume falling"),
-    12: ("price down on rising volume, or up on falling volume", "price up on rising volume, or down on falling volume"),
-    18: ("small steady candle bodies, a red day", "big swinging bodies, a green day"),
-    19: ("down over 7 days in a 1-year winner", "up over 7 days in a 1-year winner"),
-    20: ("opened low against the day before's high, close and low", "gapped up over the day before's levels"),
-    23: ("not pressing highs", "a high over its 20-day average, rising over 2 days"),
-    24: ("near the 100-day low, or down 3 days", "far above the 100-day low, or up 3 days"),
-    30: ("down closes over 3 days on rising volume", "three up closes"),
-    32: ("under its 7-day average", "over its 7-day average"),
-    33: ("a red candle (open over close)", "a green candle"),
-    34: ("two-day volatility quiet vs five-day, a down day", "volatility expanding, an up day"),
-    41: ("the close low in the day's range (against VWAP)", "the close high in the day's range"),
-    42: ("closed under VWAP", "closed over VWAP"),
-    43: ("heavy relative volume and a 7-day drop", "light volume, or a 7-day rise"),
-    52: ("a fresh lower 5-day low in a 1-year winner, on volume", "rising lows in a 1-year winner"),
-    53: ("closing weaker in the range than 9 days ago", "closing stronger in the range than 9 days ago"),
-    57: ("closed under VWAP (weighted by how recent the 30-day high is)", "closed over VWAP"),
-    101: ("a strong green body (closed near the high)", "a red body (closed near the low)"),
-}
-AM_READ = {   # (side, category, the better side) -> what it says about the trade
-    ("long", "MOM", "high"): "trend strength carried these trades: buy winners, on a dip or a run that keeps going",
-    ("long", "MOM", "low"): "they did better away from the momentum alphas' favourites (extended names or laggards): more a "
-                             "catch-up or exhaustion trade than a trend one",
-    ("long", "MRV", "high"): "buying weakness paid: names already oversold snapped back",
-    ("long", "MRV", "low"): "buying strength paid: names already stretched up kept going (momentum, not reversion)",
-    ("long", "VOL", "high"): "a flush on heavy volume before the entry helped: sellers spent, fuel for the reversal",
-    ("long", "VOL", "low"): "volume confirming the move helped: rising on heavy volume, not a quiet drift",
-    ("long", "CMP", "high"): "a coil helped: quiet ranges, then the expansion",
-    ("long", "CMP", "low"): "volatility already expanding helped: the move was underway",
-    ("long", "CND", "high"): "the candle formulas' bullish read helped (see the leading alpha)",
-    ("long", "CND", "low"): "the candle formulas' bearish read did better (see the leading alpha): strength that day carried",
-    ("long", "VWP", "high"): "a close under VWAP before the entry helped: buying an intraday dip that recovers",
-    ("long", "VWP", "low"): "a close over VWAP helped: buyers in control into the close carried through",
-    ("short", "MOM", "high"): "shorting names the momentum alphas still liked worked better: former leaders unwinding",
-    ("short", "MOM", "low"): "shorting names already out of favour worked better: weak names stay weak",
-    ("short", "MRV", "high"): "shorting names already oversold worked better: breakdowns that keep going, not bounces",
-    ("short", "MRV", "low"): "shorting names already stretched up worked better: fading an exhausted bounce",
-    ("short", "VOL", "high"): "shorting after selling on heavy volume worked: distribution, sellers in control",
-    ("short", "VOL", "low"): "shorting a rise on light volume (or quiet trade) worked: a weak bounce without buyers",
-    ("short", "CMP", "high"): "shorting out of a coil worked: quiet ranges, then the break lower",
-    ("short", "CMP", "low"): "shorting once volatility was expanding worked: the decline was underway",
-    ("short", "CND", "high"): "the candle formulas' bullish read made the better short (see the leading alpha): strength "
-                              "that failed",
-    ("short", "CND", "low"): "the candle formulas' bearish read made the better short (see the leading alpha): sellers that day",
-    ("short", "VWP", "high"): "a close under VWAP on the signal day helped the short: sellers into the close",
-    ("short", "VWP", "low"): "shorting a close over VWAP worked: a strong close that failed (trapped buyers)",
-}
-AM_PRIOR = {   # (type, category) -> (the side the usual reading favours, why); the data can agree or not
-    ("Short: failed bounce", "MRV"): ("low", "fade a bounce that's already stretched"),
-    ("Short: failed bounce", "VOL"): ("low", "a weak bounce comes on light volume"),
-    ("Short: overbought fade", "MRV"): ("low", "the setup's own premise (picked by MRV, so the range is cut short)"),
-    ("Short: breakdown", "MOM"): ("low", "weak names stay weak"),
-    ("Short: breakdown", "VWP"): ("high", "a weak close confirms sellers"),
-    ("Rebound / oversold", "MRV"): ("high", "buy what's oversold"),
-    ("Rebound / oversold", "VOL"): ("high", "a flush on volume before the snap-back"),
-    ("Pullback in trend", "MRV"): ("high", "buy the dip, not the extension"),
-    ("Pullback in trend", "MOM"): ("high", "the dip should be in a winner"),
-    ("Breakout", "VWP"): ("low", "a close over VWAP shows buyers in control"),
-    ("Breakout", "CMP"): ("high", "breakouts out of a coil"),
-    ("Breakout", "MOM"): ("high", "breakouts in winners"),
-    ("Tight base / launch pad", "CMP"): ("high", "the pad is a coil"),
-    ("Gap / episodic pivot", "VOL"): ("low", "the gap should come on buying volume"),
-    ("Gap-up ORB, swing", "MOM"): ("high", "gappers that are already winners follow through"),
-}
-AM_MIN_TRADES, AM_MIN_DATES = 100, 30
 
 
 def am_alpha_cat(col: str) -> str:
@@ -17643,366 +15890,7 @@ def am_alpha_cat(col: str) -> str:
     if col.startswith("al_a"):
         return ID_TO_CAT.get(int(col[4:]), "")
     return "ALL"
-
-
-def am_side_text(col: str, better: str) -> str:
-    """What the better side of an input means, in words."""
-    if col.startswith("al_a"):
-        hi, lo = AM_ALPHA_SIDES.get(int(col[4:]), ("high", "low"))
-    elif col.startswith("al_cat_"):
-        hi, lo = AM_CAT_SIDES.get(col[7:], ("high", "low"))
-    else:
-        hi, lo = "the composite's favourites", "the composite's least favoured"
-    return hi if better == "high" else lo
-
-
-def am_collect(ss, orb_rows: Optional[pd.DataFrame] = None, saved_ledger: Optional[pd.DataFrame] = None) -> pd.DataFrame:
-    """Every scored trade the session has, one row each: source, setup, trade type, side (long or short), ticker,
-    signal date, R after costs, and lag (0: the alphas at the signal's own close; 1: the gap trades, at the prior
-    close). Reads the Setup ledger (whole market first, then your list; the saved file when nothing was built), Bull
-    and Bear spreads, and the breakout model's trades (which carry their alpha inputs already). A trade in both
-    Setup ledger runs counts once."""
-    parts = []
-
-    def add(ev, source, base_type):
-        if ev is None or not len(ev) or not {"setup", "ticker", "date", "r"} <= set(ev.columns):
-            return
-        d = ev[(ev["status"] == 0) if "status" in ev else slice(None)]
-        d = d[np.isfinite(d["r"].to_numpy(float))]
-        if not len(d):
-            return
-        typ = d["setup"].map(lambda s: base_type if str(s).startswith("base:") else AM_TYPES.get(str(s), ""))
-        parts.append(pd.DataFrame({"source": source, "setup": d["setup"].astype(str).to_numpy(), "type": typ.to_numpy(),
-                                   "ticker": d["ticker"].astype(str).to_numpy(), "date": pd.to_datetime(d["date"]).to_numpy(),
-                                   "r": d["r"].to_numpy(float), "lag": 0}))
-    lg = ss.get("lg_res") if hasattr(ss, "get") else None
-    if lg and lg.get("runs"):
-        for k in ("market", "list"):
-            if k in lg["runs"]:
-                add(lg["runs"][k].get("ev"), f"Setup ledger ({'whole market' if k == 'market' else 'your list'})",
-                    "Baseline: long ledger")
-    elif saved_ledger is not None:
-        add(saved_ledger, "Setup ledger (saved)", "Baseline: long ledger")
-    for key_, src_, base_ in (("bls_res", "Bull spreads", "Baseline: bull spreads"),
-                              ("bsp_res", "Bear spreads", "Baseline: bear spreads")):
-        r_ = ss.get(key_) if hasattr(ss, "get") else None
-        if r_ and r_.get("run"):
-            add(r_["run"].get("ev"), src_, base_)
-    out = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
-        columns=["source", "setup", "type", "ticker", "date", "r", "lag"])
-    if len(out):
-        led = out["source"].str.startswith("Setup ledger")
-        dup = led & out.duplicated(["setup", "ticker", "date"], keep="first") & led
-        out = out[~dup]
-        out = out[out["type"] != ""]
-    if orb_rows is not None and len(orb_rows):
-        o = orb_rows
-        for h, typ in (("intra", "Gap-up ORB, intraday"), ("swing", "Gap-up ORB, swing")):
-            col = f"{h}_R"
-            if col not in o:
-                continue
-            k_ = o[np.isfinite(o[col].to_numpy(float))]
-            add_ = pd.DataFrame({"source": "Breakout model", "setup": "orb:" + k_["m"].astype(int).astype(str) + "m",
-                                 "type": typ, "ticker": k_["ticker"].astype(str).to_numpy(),
-                                 "date": pd.to_datetime(k_["date"]).to_numpy(), "r": k_[col].to_numpy(float), "lag": 1})
-            for c_ in OB_ALPHA_COLS:
-                if c_ in k_:
-                    add_[c_] = k_[c_].to_numpy(np.float32)
-            out = pd.concat([out, add_], ignore_index=True)
-    out["side"] = np.where(out["type"].astype(str).str.startswith(("Short", "Baseline: bear")), "short", "long")
-    base_ = out["setup"].astype(str).str.startswith("base:")          # the same baseline id means different things
-    out["setup_key"] = np.where(base_, out["setup"].astype(str) + " · " + out["source"].astype(str), out["setup"].astype(str))
-    return out.reset_index(drop=True)
-
-
-def am_attach(P: Dict[str, pd.DataFrame], ev: pd.DataFrame, top_n: int = OB_ALPHA_TOPN, progress=None) -> pd.DataFrame:
-    """The alpha inputs at each trade's signal close (lag 0) for the trades that don't carry them yet."""
-    ev = ev.copy()
-    for c_ in OB_ALPHA_COLS:
-        if c_ not in ev:
-            ev[c_] = np.nan
-    need = ev[ev["lag"] == 0] if "lag" in ev else ev
-    if not len(need):
-        return ev
-    pairs = need[["ticker", "date"]].drop_duplicates()
-    al = ob_alpha_inputs(P, pairs, top_n, progress, lag=0)
-    if not len(al):
-        return ev
-    al = al.drop_duplicates(["ticker", "date"]).set_index(["ticker", "date"])
-    key = pd.MultiIndex.from_arrays([need["ticker"], pd.to_datetime(need["date"])])
-    vals = al.reindex(key)[list(OB_ALPHA_COLS)].to_numpy(np.float32)
-    ev.loc[need.index, list(OB_ALPHA_COLS)] = vals
-    return ev
-
-
-def am_cluster_ols(X: np.ndarray, y: np.ndarray, g: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """OLS with standard errors clustered by g (Liang-Zeger sandwich, small-sample factor)."""
-    n, k = X.shape
-    inv = np.linalg.pinv(X.T @ X)
-    b = inv @ (X.T @ y)
-    e = y - X @ b
-    codes = np.unique(g, return_inverse=True)[1]
-    G = int(codes.max()) + 1 if len(codes) else 0
-    if G < 2 or n <= k:
-        return b, np.full(k, np.nan)
-    S = np.stack([np.bincount(codes, weights=X[:, j] * e, minlength=G) for j in range(k)], axis=1)
-    V = inv @ (S.T @ S) @ inv * (G / (G - 1)) * ((n - 1) / (n - k))
-    return b, np.sqrt(np.clip(np.diag(V), 0, None))
-
-
-def am_profile(ev: pd.DataFrame, group_col: str = "type", inputs: Sequence[str] = OB_ALPHA_COLS) -> pd.DataFrame:
-    """For each trade type (or setup) and alpha input: the within-setup slope of R from the bottom of the crowd to the
-    top (each setup's average R removed; t clustered by date), the same slope in each half of the history, the
-    average R in the crowd's bottom and top fifths, a U-shape test (the squared term), BH q across every row.
-    Status: MATTERS (|t| >= 2.5, showing in both halves: the same sign and t of 1+ in each, q <= 0.10), MAYBE
-    (|t| >= 2), NO EFFECT, THIN (under 100 trades or 30 dates)."""
-    out = []
-    for gname, d in ev.groupby(group_col, sort=False):
-        d = d[np.isfinite(d["r"].to_numpy(float))]
-        side = d["side"].iloc[0] if "side" in d and len(d) else "long"
-        r = d["r"].to_numpy(float)
-        dem = r - d.groupby("setup")["r"].transform("mean").to_numpy(float)
-        dates = pd.to_datetime(d["date"]).to_numpy()
-        mid = np.sort(np.unique(dates))[len(np.unique(dates)) // 2] if len(d) else None
-        for col in inputs:
-            if col not in d:
-                continue
-            x = d[col].to_numpy(float)
-            ok = np.isfinite(x)
-            rec = {group_col: gname, "side": side, "input": col, "category": am_alpha_cat(col), "label": ob_alpha_label(col),
-                   "n": int(ok.sum()), "dates": int(len(np.unique(dates[ok]))) if ok.any() else 0,
-                   "setups": int(d.loc[ok, "setup"].nunique()) if ok.any() else 0}
-            if rec["n"] < AM_MIN_TRADES or rec["dates"] < AM_MIN_DATES:
-                out.append({**rec, "status": "THIN"})
-                continue
-            xo, yo, go = x[ok], dem[ok], dates[ok]
-            ro = r[ok]
-            xc = xo - xo.mean()
-            b, se = am_cluster_ols(np.column_stack([np.ones(len(xo)), xc]), yo, go)
-            z = xc ** 2 - (xc ** 2).mean()
-            b2, se2 = am_cluster_ols(np.column_stack([np.ones(len(xo)), xc, z]), yo, go)
-            h1 = go < mid
-            sl, th = [], []
-            for part in (h1, ~h1):
-                if part.sum() >= 30 and np.var(xo[part]) > 0:
-                    xp = xo[part] - xo[part].mean()
-                    bh, seh = am_cluster_ols(np.column_stack([np.ones(len(xp)), xp]), yo[part], go[part])
-                    sl.append(float(bh[1]))
-                    th.append(float(bh[1] / seh[1]) if np.isfinite(seh[1]) and seh[1] > 0 else np.nan)
-                else:
-                    sl.append(np.nan)
-                    th.append(np.nan)
-            fifth = np.clip(np.floor((xo + 0.5) * 5), 0, 4).astype(int)
-            lo, hi = ro[fifth == 0], ro[fifth == 4]
-            dlo, dhi = yo[fifth == 0], yo[fifth == 4]
-            t = b[1] / se[1] if np.isfinite(se[1]) and se[1] > 0 else np.nan
-            t2 = b2[2] / se2[2] if np.isfinite(se2[2]) and se2[2] > 0 else np.nan
-            rec.update({"slope": float(b[1]), "t": float(t), "slope_h1": sl[0], "slope_h2": sl[1],
-                        "halves": bool(all(np.isfinite(v_) for v_ in th) and np.sign(th[0]) == np.sign(th[1]) == np.sign(b[1])
-                                       and min(abs(th[0]), abs(th[1])) >= 1.0),
-                        "R_lo": float(lo.mean()) if len(lo) >= 10 else np.nan, "n_lo": int(len(lo)),
-                        "R_hi": float(hi.mean()) if len(hi) >= 10 else np.nan, "n_hi": int(len(hi)),
-                        "effect": float(dhi.mean() - dlo.mean()) if min(len(dlo), len(dhi)) >= 10 else np.nan,
-                        "t_curve": float(t2), "p": math.erfc(abs(t) / math.sqrt(2)) if np.isfinite(t) else np.nan})
-            out.append(rec)
-    T = pd.DataFrame(out)
-    if not len(T):
-        return T
-    for c_ in ("slope", "t", "p", "halves", "R_lo", "R_hi", "effect", "t_curve", "slope_h1", "slope_h2"):
-        if c_ not in T:
-            T[c_] = np.nan
-    T["q"] = lg_bh(T["p"].to_numpy(float))
-
-    def status(r_):
-        if r_.get("status") == "THIN":
-            return "THIN"
-        t_ = _n(r_.get("t"), np.nan)
-        if not np.isfinite(t_):
-            return "NO EFFECT"
-        if abs(t_) >= ML_T_USE and bool(r_.get("halves")) and _n(r_.get("q"), 1) <= 0.10:
-            return "MATTERS"
-        if abs(t_) >= 2.0:
-            return "MAYBE"
-        return "NO EFFECT"
-    T["status"] = [status(r_) for r_ in T.to_dict("records")]
-    T["better"] = np.where(T["slope"].to_numpy(float) > 0, "high", "low")
-    T["shape"] = np.where(T["t_curve"].to_numpy(float) >= ML_T_USE, "U (both extremes better)",
-                          np.where(T["t_curve"].to_numpy(float) <= -ML_T_USE, "∩ (the middle better)", ""))
-    return T
-
-
-def am_why(typ: str, side: str, cat: str, row: Dict[str, Any], lead: Optional[Dict[str, Any]]) -> str:
-    """One category's reading for one trade type: which way it cuts and by how much (within setups), what that side
-    means, the alpha that leads it, what that says about the trade, and the usual reading where there is one."""
-    st_ = row.get("status", "")
-    prior = AM_PRIOR.get((typ, cat))
-    if st_ == "THIN":
-        return "Too few trades to say."
-    better = row.get("better", "high")
-    t = _n(row.get("t"), np.nan)
-    hi, lo = AM_CAT_SIDES.get(cat, ("high", "low"))
-    eff = _n(row.get("effect"), np.nan)
-    if st_ in ("MATTERS", "MAYBE"):
-        txt = f"Better when {better} ({hi if better == 'high' else lo})."
-        if np.isfinite(eff):
-            txt += (f" Trades in the crowd's top fifth did {abs(eff):.2f}R {'better' if eff > 0 else 'worse'} than the "
-                    f"bottom fifth, within setups (t {t:+.1f}).")
-        else:
-            txt += f" Within-setup t {t:+.1f}."
-        if lead is not None and lead.get("input") != row.get("input"):
-            lb = lead.get("better", better)
-            txt += (f" Led by {ob_alpha_label(lead['input'])}: better when {am_side_text(lead['input'], lb)} "
-                    f"(t {_n(lead.get('t'), np.nan):+.1f}).")
-        rd = AM_READ.get((side, cat, better))
-        if rd:
-            txt += f" Reading: {rd}."
-        if row.get("shape"):
-            txt += f" Shape: {row['shape']}."
-        if prior:
-            txt += (f" The usual reading ({prior[0]} is better: {prior[1]}) "
-                    + ("agrees." if prior[0] == better else "is the opposite of what these trades did."))
-        return txt
-    txt = f"No reliable difference between the top and bottom of the crowd (t {t:+.1f})."
-    if lead is not None and lead.get("status") in ("MATTERS", "MAYBE"):
-        txt += (f" One alpha in it stands out: {ob_alpha_label(lead['input'])}, better when "
-                f"{am_side_text(lead['input'], lead.get('better', 'high'))} (t {_n(lead.get('t'), np.nan):+.1f}, "
-                f"{lead['status'].lower()}).")
-    if prior:
-        txt += f" The usual reading ({prior[0]} is better: {prior[1]}) isn't borne out here."
-    return txt
-
-
-def am_summary(T: pd.DataFrame, group_col: str = "type") -> pd.DataFrame:
-    """Per trade type and category: the category score's own result, the alpha in the category with the strongest
-    result, and the reading. Sorted within each type by how strongly the category separates winners from losers."""
-    if T is None or not len(T):
-        return pd.DataFrame()
-    rows = []
-    rank_st = {"MATTERS": 0, "MAYBE": 1, "NO EFFECT": 2, "THIN": 3}
-    for g, d in T.groupby(group_col, sort=False):
-        side = d["side"].iloc[0]
-        for cat in OB_ALPHA_CATS:
-            rc = d[d["input"] == f"al_cat_{cat}"]
-            if not len(rc):
-                continue
-            rc = rc.iloc[0].to_dict()
-            al = d[(d["category"] == cat) & d["input"].str.startswith("al_a")].copy()
-            lead = None
-            if len(al):
-                al["_k"] = al["status"].map(rank_st).fillna(9)
-                al["_a"] = -al["t"].abs().fillna(0)
-                lead = al.sort_values(["_k", "_a"]).iloc[0].to_dict()
-            strength = max(abs(_n(rc.get("t"), 0)), abs(_n((lead or {}).get("t"), 0)) if lead and lead.get("status") in ("MATTERS", "MAYBE") else 0)
-            best_st = min([rank_st.get(rc.get("status"), 9)] + ([rank_st.get(lead.get("status"), 9)] if lead else []))
-            prior = AM_PRIOR.get((g, cat))
-            rows.append({group_col: g, "side": side, "category": cat, "cat_label": AM_CAT_LABEL.get(cat, cat),
-                         "status": rc.get("status"), "better": rc.get("better") if rc.get("status") != "THIN" else "",
-                         "effect": rc.get("effect"), "t": rc.get("t"), "q": rc.get("q"), "n": rc.get("n"),
-                         "lead": ob_alpha_label(lead["input"]) if lead else "", "lead_status": (lead or {}).get("status", ""),
-                         "lead_better": (lead or {}).get("better", ""), "lead_t": (lead or {}).get("t", np.nan),
-                         "best_status": [k for k, v in rank_st.items() if v == best_st][0] if best_st < 9 else "",
-                         "strength": strength,
-                         "prior": f"{prior[0]} ({prior[1]})" if prior else "",
-                         "prior_check": ("" if not prior or rc.get("status") == "THIN" else
-                                         ("agrees" if rc.get("status") in ("MATTERS", "MAYBE") and prior[0] == rc.get("better")
-                                          else ("opposite" if rc.get("status") in ("MATTERS", "MAYBE") else "not seen"))),
-                         "why": am_why(g, side, cat, rc, lead)})
-    S = pd.DataFrame(rows)
-    if not len(S):
-        return S
-    for c_ in ("effect", "t", "q", "n", "lead_t", "strength"):
-        S[c_] = pd.to_numeric(S[c_], errors="coerce")
-    S["_o"] = S["best_status"].map(rank_st).fillna(9)
-    return S.sort_values([group_col, "_o", "strength"], ascending=[True, True, False],
-                         key=lambda s: s.map({t: i for i, t in enumerate(AM_TYPE_ORDER)}).fillna(99) if s.name == group_col else s
-                         ).drop(columns=["_o"]).reset_index(drop=True)
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  TRADE RANKER  (Stocks > Trade ranker)
-#  One ranked list from every screen. The screens propose candidates (every setup in the ledger); a gradient-
-#  boosted tree model decides which to take: meta-labeling (López de Prado 2018, ch. 3). Inputs are each name's
-#  screen readings on the signal day (RS rating, alpha composite, 8-week EMA distance, LaunchPad, MACD-V, setups
-#  firing together, stop distance...) plus the Market tab's context on that date (climate, SPY cycle, breadth,
-#  factor z-scores, turbulence). Label: did the ledger trade make money after costs.
-#  Trees, not a deep net: on tabular data of this size boosted trees beat neural nets (Grinsztajn et al. 2022),
-#  and even with 60 years of every US stock nets only edged trees and shallow beat deep (Gu, Kelly & Xiu 2020).
-#  Honesty rules:
-#    - walk-forward: each test block is scored by a model trained only on trades that had closed before it began
-#    - probabilities are calibrated on those out-of-sample scores (isotonic), so 60% means about 60%
-#    - the bar: an equal-weight consensus rank of the same screens. Each method picks its top K names per day and
-#      takes the average R of that name's setups that day; the model must beat the consensus (paired per date,
-#      Newey-West t >= 2.5, positive in both halves of the test period) and the best single setup chosen on
-#      training data. Otherwise the tab says to use the
-#      consensus rank.
-#    - reasons: each input's push on a name's score, measured by resetting that input to its typical value
-# ═══════════════════════════════════════════════════════════════════════════
-
-RK_FEATURES: Dict[str, str] = {
-    "rs_rating": "RS rating", "alpha_pct": "Alpha composite", "ext8w": "Distance to 8-week EMA", "lp_spread6": "LaunchPad spread",
-    "lp_on": "LaunchPad today", "rs_nh": "RS line at a 52-week high", "n_setups": "Setups firing together", "mv": "MACD-V",
-    "w_macdv": "Weekly MACD-V", "imp": "Daily impulse", "w_imp": "Weekly impulse", "zlr_ratio": "Fly-by depth",
-    "ext50": "Distance to 50-day", "ext200": "Distance to 200-day", "rs63": "3-month return vs SPY",
-    "dist_hi252": "Distance from 52-week high", "vol_ratio": "Volume vs 50-day avg", "adr20": "ADR", "atr_pct": "ATR % of price",
-    "gap": "Signal-day gap", "clv": "Close in day's range", "plan_risk_atr": "Stop distance (ATR)", "above200": "Above 200-day",
-    "log_dv": "Dollar volume (log)", "breadth50": "Breadth (share above 50-day)", "spy_r20": "SPY 20-day return",
-    "z_equity": "Climate: equity", "z_size": "Climate: small caps", "z_growth": "Climate: growth", "z_credit": "Climate: credit",
-    "z_rates": "Climate: rates", "z_vol": "Climate: volatility", "z_mom": "Climate: momentum factor",
-    "turb_pct": "Turbulence percentile", "cons_in": "Consensus rank that day",
-    "nar_growth": "Narrative: growth news", "nar_monetary": "Narrative: policy news", "nar_premium": "Narrative: risk premium",
-    "nar_hedging": "Narrative: flight to safety", "sb_corr": "Stock-bond correlation", "roro_20": "Risk appetite (RORO)",
-    "roro_acc": "RORO acceleration", "usd_20": "Dollar momentum", "usd_acc": "Dollar acceleration", "carry_5": "Yen 5-day move",
-    "credit_div": "Equity minus credit", "cg_20": "Copper / gold", "be_20": "Breakevens", "rr_20": "Real yields",
-    "lvl_20": "Yield level change", "slope_20": "Curve slope change", "lead_spec": "Speculative pairs leading",
-    "lead_cyc": "Cyclical pairs leading", "lead_comm": "Commodity pairs leading", "lead_idio": "Idiosyncratic pairs leading",
-    "lead_all": "Leadership pairs leading",
-    "z_qmj": "Style: quality vs junk", "z_vm": "Style: value vs momentum", "z_def": "Style: defensive", "z_carry": "Style: yen carry",
-    "spy_dd": "SPY drawdown from 52-week high", "trend_pct": "SPY vs 5-year trend (pct)", "credit_pct": "Credit level (pct)",
-    "vm_pct": "Value vs momentum, 3 years (pct)",
-    "rs_tf": "RS time frames in the top 20%", "res_alpha": "Resilience rank on SPY down days",
-    "ind_rs": "Industry RS rank (group, 1-99)", "rs_vs_ind": "RS rating minus its group's",
-    "ga_gpct": "Group strength percentile (Group leaders)", "ga_rr": "R:R at the signal (Group leaders)",
-    "lead_conc": "Leadership concentration (entropy vs group sizes)", "lead_conc_pct": "Leadership concentration, 1-year percentile",
-    "lead_eff_groups": "Effective number of leading groups", "ga_x_lead": "Group strength x leadership concentration",
-    "gap_hi": "Open vs yesterday's high (alpha #20)", "gap_zone": "Gap zone vs yesterday's range (alpha #20)",
-    "body101": "Intraday body / range (alpha #101)", "vwap_pos": "Close vs VWAP (alpha #42)",
-    "aw_hi_pos": "Close vs the AVWAP from the 52-week high", "aw_lo_pos": "Close vs the AVWAP from the 63-day low",
-    "aw_state": "AVWAP state (below both, between, above both)"}
 RK_SKIP = {"base:uptrend", "macd:bullx_raw", "macd:zerox_raw", "vw:cross_raw"}
-
-
-def rk_alive(C: pd.DataFrame, P: Optional[Dict[str, pd.DataFrame]], cap: float = 3.0,
-             fail_n: int = 5, fail_r: float = 0.0) -> np.ndarray:
-    """Which candidates are still worth a look: False where a session after the signal has already traded down to the
-    setup's stop (the planned level: the signal close less plan_risk_atr ATRs, held to 0.5-cap ATR, as the ledger sizes
-    it), or where the Simulation-style time stop has already fired (close of session `fail_n` after the next-open entry
-    under entry + fail_r·R; defaults match the trim-and-trail plan). A recent signal has no label yet, so its status
-    alone can't say this. Unknown names or levels count as alive."""
-    out = np.ones(len(C), bool)
-    if P is None or not len(C) or not {"plan_risk_atr", "atr_pct", "date", "ticker"} <= set(C.columns):
-        return out
-    idx, cols = P["close"].index, P["close"].columns
-    ri, cj = idx.get_indexer(pd.DatetimeIndex(C["date"])), cols.get_indexer(C["ticker"].to_numpy())
-    Cl, Lo, Op = P["close"].to_numpy(float), P["low"].to_numpy(float), P["open"].to_numpy(float)
-    pr, ap = C["plan_risk_atr"].to_numpy(float), C["atr_pct"].to_numpy(float)
-    for k in range(len(C)):
-        if ri[k] < 0 or cj[k] < 0 or ri[k] + 1 >= len(idx) or not (np.isfinite(pr[k]) and np.isfinite(ap[k])):
-            continue
-        stop = Cl[ri[k], cj[k]] * (1 - float(np.clip(pr[k], 0.5, cap)) * ap[k] / 100)
-        lows = Lo[ri[k] + 1:, cj[k]]
-        if np.isfinite(stop) and np.isfinite(lows).any() and np.nanmin(lows) <= stop:
-            out[k] = False
-            continue
-        # next-open entry; time-stop check once at session fail_n (status 3 never becomes a cut outcome on its own)
-        e_i = ri[k] + 1
-        if fail_n > 0 and e_i + fail_n - 1 < len(idx) and np.isfinite(Op[e_i, cj[k]]):
-            entry = float(Op[e_i, cj[k]])
-            risk = entry - stop if np.isfinite(stop) else np.nan
-            if np.isfinite(risk) and risk > 0:
-                lvl = entry + float(fail_r) * risk
-                if float(Cl[e_i + fail_n - 1, cj[k]]) < lvl:
-                    out[k] = False
-    return out
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -18945,26 +16833,6 @@ def ga_params(ss: Any = None, key: str = "ga") -> Dict[str, Any]:
             "cap_overhead": bool(g("cap", False))}
 
 
-def ga_ledger_panels(state: Dict[str, Any]) -> Dict[str, pd.DataFrame]:
-    """Name x date panels for the Setup ledger's event features (all read on the signal date)."""
-    f32 = lambda df: df.astype("float32")
-    out = {"ga_gpct": f32(state["group_pct"]), "ga_rr": f32(state["rr"].where(np.isfinite(state["rr"]))),
-           "ga_bucket": f32(state["rr_bucket"].astype(float)),
-           "ga_leader": f32((state["leader"] & state["liquid"]).astype(float).where(state["rs"].notna()))}
-    try:                                               # leadership entropy: one value per date, broadcast to every name
-        ent = ga_entropy_cached(state)
-        idx, cols = state["rs"].index, state["rs"].columns
-        wide = lambda s_: pd.DataFrame(np.repeat(s_.reindex(idx).to_numpy(float)[:, None], len(cols), axis=1),
-                                       index=idx, columns=cols).astype("float32")
-        out.update({"lead_conc": wide(ent["conc_s"]), "lead_conc_pct": wide(ent["pct"]), "lead_eff_groups": wide(ent["eff_s"])})
-        # +1 for a top-group name while leadership is narrow, -1 for a bottom-group name while it's narrow (and the
-        # reverse when broad): a positive coefficient means group strength matters more when leadership is narrow
-        out["ga_x_lead"] = f32((state["group_pct"] - 0.5) * (out["lead_conc_pct"].astype(float) - 0.5) * 4)
-    except Exception:
-        pass
-    return out
-
-
 def ga_rule_labels(gpct: pd.Series, bucket: pd.Series, leader: pd.Series, top_pct: float) -> pd.Series:
     """Setup ledger split for the rule itself."""
     lead = gpct > (1 - top_pct) + 1e-12
@@ -19047,10 +16915,6 @@ def ga_lab_state(cfg, ab, label: Optional[str] = None, params: Optional[Dict[str
     gsig = zlib.crc32(repr(sorted(gmap.dropna().items())).encode())
     key = ("ga_state", str(ab["asof"]), zlib.crc32(",".join(cols).encode()), label, gsig) + tuple(sorted(params.items()))
     return memo(key, lambda: ga_state(ab["P"], gmap, **params), capacity=300)
-SIM_EXTRA_FEATS = {"spread_bp": "Estimated spread (bp)"}
-SIM_NU_GRID = np.array([2.1, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0])
-SIM_PRIOR = {"beta_sd": 0.25, "mu_sd": 0.5, "tau_A": 0.25, "s_a0": 1e-3, "s_b0": 1e-3}
-SIM_VOL_CLIP = (0.33, 3.0)      # limits on rescaling a past path to today's volatility
 SIM_TRIM_FRACS = {"1/4": 0.25, "1/3": 1.0 / 3.0, "1/2": 0.5}
 SIM_TRIM_STOPS = {"be": "breakeven", "lock": "+0.5R", "keep": "the initial stop"}
 SIM_TRIM_STOP_R = {"be": 0.0, "lock": 0.5, "keep": np.nan}
@@ -19072,52 +16936,6 @@ SIM_DEFAULTS = {"sim_part": "paths", "sim_recent": 3, "sim_k": 150, "sim_h": 90,
                 "sim_plan": "trim", "sim_trim_r": 2.0, "sim_trim_frac": "1/3", "sim_trim_stop": "be", "sim_runner": "ema21",
                 "sim_closes": "1", "sim_fail_n": 5, "sim_fail_r": 0.0, "sim_fail_mode": "once", "sim_be_r": 0.0,
                 "sim_dist_drop": 3.0, "sim_dist_vol": 1.5, "sim_climax_ext": 20.0}
-SIM_BRIEF_LOOK = 5               # sessions of ledger signals searched for a Brief name (the Brief's own "this week")
-
-
-def sim_label(k: str) -> str:
-    return RK_FEATURES.get(k, SIM_EXTRA_FEATS.get(k, k))
-
-
-def sim_scaler(X: pd.DataFrame) -> Dict[str, Any]:
-    """Winsorize at the 1st/99th percentiles, fill gaps with the median, standardize. Fitted on one sample and reused."""
-    A = X.to_numpy(float)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        lo, hi = np.nanpercentile(A, 1, axis=0), np.nanpercentile(A, 99, axis=0)
-        A = np.clip(A, lo, hi)
-        med = np.nanmedian(A, axis=0)
-    med = np.where(np.isfinite(med), med, 0.0)
-    A = np.where(np.isfinite(A), A, med)
-    mu, sd = A.mean(axis=0), A.std(axis=0)
-    sd = np.where(sd > 0, sd, 1.0)
-    return {"cols": list(X.columns), "lo": lo, "hi": hi, "med": med, "mu": mu, "sd": sd}
-
-
-def sim_transform(X: pd.DataFrame, sc: Dict[str, Any]) -> np.ndarray:
-    if not sc["cols"]:
-        return np.zeros((len(X), 0))
-    A = X[sc["cols"]].to_numpy(float)
-    A = np.clip(A, sc["lo"], sc["hi"])
-    A = np.where(np.isfinite(A), A, sc["med"])
-    return (A - sc["mu"]) / sc["sd"]
-
-
-# ── 1. forward paths ──────────────────────────────────────────────────────
-
-def sim_candidates(ev: pd.DataFrame, recent: int) -> pd.DataFrame:
-    """Signals from the last `recent` sessions (not the reference rows), newest first, with the level each setup's
-    stop sits at: close x (1 - stop distance in ATR x ATR %), from the features known at the signal close."""
-    if ev is None or not len(ev):
-        return pd.DataFrame()
-    last_i = int(ev["i"].max())
-    C = ev[(ev["i"] >= last_i - int(recent)) & ~ev["setup"].isin(RK_SKIP)].copy()
-    if C.empty:
-        return C
-    C["age"] = last_i - C["i"]
-    C = C.sort_values(["age", "ticker", "setup"]).reset_index(drop=True)
-    C["key"] = C["ticker"] + " | " + C["setup"] + " | " + pd.DatetimeIndex(C["date"]).strftime("%Y-%m-%d")
-    return C.drop_duplicates("key")
 
 
 def sim_brief_pack(Rk: pd.DataFrame, S: pd.DataFrame, bar_date: str, n_max: int = 25) -> Dict[str, Any]:
@@ -19142,71 +16960,6 @@ def sim_brief_pack(Rk: pd.DataFrame, S: pd.DataFrame, bar_date: str, n_max: int 
                      "rank": _n(r.get("rank"), np.nan), "ledger_ids": list(dict.fromkeys(ids)),
                      "trigger": _n(r.get("trigger"), np.nan), "stop": _n(r.get("stop"), np.nan)})
     return {"asof": bar_date, "rows": rows, "saved": time.time()}
-
-
-def sim_brief_candidates(ev: pd.DataFrame, pack: Optional[Dict[str, Any]], recent: int, n: int
-                         ) -> Tuple[pd.DataFrame, List[Dict[str, Any]]]:
-    """Ledger signals for the Brief's first n names, in the Brief's order: each name's signals from the last
-    max(recent, 5) sessions, the one matching the Brief's own scan first, then the newest. Names with no ledger signal
-    in that window come back separately (their scan has no ledger setup, or it fired earlier)."""
-    rows = list((pack or {}).get("rows") or [])[:max(int(n), 0)]
-    C = sim_candidates(ev, max(int(recent), SIM_BRIEF_LOOK))
-    if not rows or C.empty:
-        return C.iloc[0:0] if len(C) else C, rows
-    parts, missing = [], []
-    for r in rows:
-        c = C[C["ticker"] == r["ticker"]]
-        if c.empty:
-            missing.append(r)
-            continue
-        c = c.assign(brief_order=r["order"], brief_tier=r["tier"], brief_signal=r["signal"], brief_family=r["family"],
-                     brief_match=c["setup"].isin(r["ledger_ids"]).to_numpy())
-        parts.append(c.sort_values(["brief_match", "age"], ascending=[False, True]))
-    out = pd.concat(parts, ignore_index=True) if parts else C.iloc[0:0]
-    return out, missing
-
-
-def sim_verdict(sl: Dict[str, float], sb: Dict[str, float]) -> str:
-    """One word for a simulated signal: supports (90% band above zero and better than random uptrend names), against
-    (band below zero, or under a 20% chance the look-alike E[R] is positive), mixed otherwise; thin when under 30
-    effective look-alikes."""
-    if not sl or "er" not in sl:
-        return "no fill"
-    if sl["er_lo"] > 0 and sl["er"] > _n(sb.get("er") if sb else np.nan, -np.inf):
-        v = "supports"
-    elif sl["er_hi"] < 0 or sl["p_er_pos"] < 0.2:
-        v = "against"
-    else:
-        v = "mixed"
-    return v + (" (thin)" if sl.get("ess", 0) < 30 else "")
-
-
-def sim_path_bank(P: Dict[str, pd.DataFrame], rows: pd.DataFrame, H: int, before_i: Optional[int] = None) -> Dict[str, Any]:
-    """The H sessions after each past signal in `rows`, as log moves of open, high, low and close from the prior
-    close, with the signal's ATR % for rescaling. Only signals whose whole window is in the data (and, with
-    before_i, ends at or before that row, so nothing after the signal being simulated is used)."""
-    O, Hh, L, C = (P[k].to_numpy(float) for k in ("open", "high", "low", "close"))
-    n = C.shape[0]
-    ri = P["close"].index.get_indexer(pd.DatetimeIndex(rows["date"]))
-    cj = P["close"].columns.get_indexer(rows["ticker"].to_numpy())
-    ok = (ri >= 1) & (cj >= 0) & (ri + H < n)
-    if before_i is not None:
-        ok &= ri + H <= int(before_i)
-    pos = np.flatnonzero(ok)
-    if not len(pos):
-        return {"pos": pos, "lo": np.zeros((0, H)), "lh": np.zeros((0, H)), "ll": np.zeros((0, H)),
-                "lc": np.zeros((0, H)), "vol": np.zeros(0)}
-    ri, cj = ri[pos], cj[pos]
-    t = ri[:, None] + np.arange(1, H + 1)[None, :]
-    jj = cj[:, None]
-    pc = C[t - 1, jj]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        lo, lh, ll, lc = (np.log(A_[t, jj] / pc) for A_ in (O, Hh, L, C))
-    good = np.isfinite(lc).all(axis=1) & np.isfinite(lh).all(axis=1) & np.isfinite(ll).all(axis=1)
-    lo = np.where(np.isfinite(lo), lo, 0.0)                      # a missing open: opened at the prior close
-    vol = rows["atr_pct"].to_numpy(float)[pos] if "atr_pct" in rows else np.full(len(pos), np.nan)
-    good &= np.isfinite(vol) & (vol > 0)
-    return {"pos": pos[good], "lo": lo[good], "lh": lh[good], "ll": ll[good], "lc": lc[good], "vol": vol[good]}
 
 
 def sim_plan_of(ss) -> Dict[str, Any]:
@@ -19345,576 +17098,6 @@ def sim_relabel(P: Dict[str, pd.DataFrame], ev: pd.DataFrame, prm: Dict[str, Any
     return out
 
 
-def sim_relabel_cached(run: Dict[str, Any], ev: pd.DataFrame, ab, pl: Dict[str, Any]) -> Tuple[pd.DataFrame, float]:
-    """The ledger re-run under a trim-and-trail plan, kept in one session slot (shared by the Simulation and Positions
-    tabs, so switching between them doesn't re-run it). Returns the trades and the seconds the re-run took."""
-    ss = st.session_state
-    tag = zlib.crc32(repr(("trim", sorted(pl.items()))).encode())
-    key = (run["rid"], tag)
-    rec = ss.get("_sim_relabel") or {}
-    if rec.get("key") != key:
-        t0 = time.time()
-        ev_u = sim_relabel(ab["P"], ev, {**run["prm"], "sim_plan": pl})
-        rec = {"key": key, "ev": ev_u, "secs": time.time() - t0}
-        ss["_sim_relabel"] = rec
-    return rec["ev"], rec["secs"]
-
-
-def sim_run_paths(bank: Dict[str, Any], vol0: float, hist: Dict[str, np.ndarray], lvl: float, rules: Dict[str, Any],
-                  cost_bp: float, take: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """Rebuild each banked path from the signal day's close at the signal day's volatility (each log move times
-    vol0 / the path's own ATR % at its signal), put the name's real history in front of it, and trade it with
-    lg_label exactly as the ledger would. A time limit longer than the simulated window, or none, leaves trades
-    still open at the end marked at the last close (outcome 'open')."""
-    sel = np.arange(len(bank["vol"])) if take is None else np.asarray(take, int)
-    m, H = len(sel), bank["lc"].shape[1]
-    if not m:
-        return {}
-    s = np.clip(vol0 / bank["vol"][sel], *SIM_VOL_CLIP)[:, None]
-    cum = np.cumsum(bank["lc"][sel] * s, axis=1)
-    prev = np.concatenate([np.zeros((m, 1)), cum[:, :-1]], axis=1)
-    c0 = float(hist["close"][-1])
-    base = c0 * np.exp(prev)
-    Cs = c0 * np.exp(cum)
-    Os, Hs, Ls = (base * np.exp(bank[k][sel] * s) for k in ("lo", "lh", "ll"))
-    Hs = np.maximum(np.maximum(Hs, Os), Cs)
-    Ls = np.minimum(np.minimum(Ls, Os), Cs)
-    nh = len(hist["close"])
-    stack = lambda h_, f_: np.vstack([np.repeat(np.asarray(h_, float)[:, None], m, axis=1), f_.T])
-    Op, Hp, Lp, Cp = stack(hist["open"], Os), stack(hist["high"], Hs), stack(hist["low"], Ls), stack(hist["close"], Cs)
-    Hd, Ld, Cd = pd.DataFrame(Hp), pd.DataFrame(Lp), pd.DataFrame(Cp)
-    A = _mc_atr(Hd, Ld, Cd, 14).to_numpy()
-    ma = sim_ma_panel(Cd, rules)
-    sig = sim_sig_panel(Cd, rules)                  # simulated paths carry no volume: climaxes only
-    tl = int(rules["tlimit"])
-    no_limit = tl <= 0 or tl > H - 1
-    ii = np.full(m, nh - 1)
-    lab = lg_label(Op, Hp, Lp, Cp, A, ii, np.arange(m), np.full(m, float(lvl)), rules["mode"], rules["win"],
-                   rules["tgt"], 0 if no_limit else tl, rules["cap"], 0.5, float(cost_bp), trail=rules["trail"],
-                   trail_kind=rules["kind"], trail_k=rules["trail_k"], ma=ma, mark_open=True, exit_sig=sig,
-                   **sim_label_kw(rules))
-    lab["close_paths"] = Cs
-    lab["scale"] = s[:, 0]
-    lab["c0"] = c0
-    return lab
-
-
-def sim_set_stats(lab: Dict[str, Any], w: Optional[np.ndarray] = None, B: int = 800, seed: int = 11) -> Dict[str, float]:
-    """Weighted outcome shares of simulated trades, with a Bayesian bootstrap (Dirichlet weights times the
-    look-alike weights) for the 5th-95th percentile of E[R] and of the target share."""
-    if not lab:
-        return {}
-    m = len(lab["status"])
-    w = np.ones(m) if w is None else np.asarray(w, float)
-    tr = (lab["status"] == 0) & np.isfinite(lab["r"])
-    out: Dict[str, float] = {"paths": float(m), "fill": float(w[tr].sum() / w.sum()) if w.sum() > 0 else np.nan}
-    if not tr.any() or w[tr].sum() <= 0:
-        return out
-    r, oc, wt = lab["r"][tr], lab["outcome"][tr], w[tr]
-    ws = wt / wt.sum()
-    hold = lab["hold"][tr].astype(float)
-    trm = lab["trimmed"][tr] if "trimmed" in lab else np.zeros(len(r), bool)
-
-    def wmed(x, ww):
-        if not len(x) or ww.sum() <= 0:
-            return np.nan
-        o_ = np.argsort(x)
-        return float(x[o_][min(len(x) - 1, np.searchsorted(np.cumsum(ww[o_]) / ww.sum(), 0.5))])
-
-    def wavg(mask):
-        return float((ws[mask] @ r[mask]) / ws[mask].sum()) if mask.any() and ws[mask].sum() > 0 else np.nan
-    win_, loss_ = r > 0, r <= 0
-    srt = np.argsort(-r)
-    top = srt[: max(1, int(np.ceil(0.05 * len(r))))]
-    out.update({"er": float(ws @ r), "p_win": float(ws @ win_), "p_target": float(ws @ (oc == 0)),
-                "p_stop": float(ws @ (oc == 1)), "p_trail": float(ws @ (oc == 3)), "p_time": float(ws @ (oc == 2)),
-                "p_open": float(ws @ (oc == 4)), "p_cut": float(ws @ (oc == 5)), "p_trim": float(ws @ trm),
-                "p_big": float(ws @ (r >= SIM_BIG_R)), "r_win": wavg(win_), "r_loss": wavg(loss_),
-                "r_top5": float(np.mean(r[top])), "hold_med": wmed(hold, ws), "hold_win": wmed(hold[win_], ws[win_]),
-                "hold_loss": wmed(hold[loss_], ws[loss_]), "r_max": float(r.max()),
-                "mae_med": float(np.median(lab["mae_r"][tr])), "ess": float(wt.sum() ** 2 / (wt ** 2).sum())})
-    rng = np.random.default_rng(seed)
-    D = rng.dirichlet(np.ones(len(r)), size=B) * wt[None, :]
-    D /= D.sum(axis=1, keepdims=True)
-    er_b, pt_b = D @ r, D @ (oc == 0).astype(float)
-    out.update({"er_lo": float(np.percentile(er_b, 5)), "er_hi": float(np.percentile(er_b, 95)),
-                "p_er_pos": float((er_b > 0).mean()),
-                "pt_lo": float(np.percentile(pt_b, 5)), "pt_hi": float(np.percentile(pt_b, 95))})
-    return out
-
-
-def sim_lookalikes(Z_pool: np.ndarray, z0: np.ndarray, K: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The K pool rows nearest z0 (standardized indicators, Euclidean), tricube weights on distance (the K-th
-    neighbour gets close to zero weight)."""
-    if not len(Z_pool):
-        return np.zeros(0, int), np.zeros(0), np.zeros(0)
-    if Z_pool.shape[1] == 0:
-        K = min(K, len(Z_pool))
-        return np.arange(K), np.ones(K), np.zeros(K)
-    d = np.sqrt(((Z_pool - z0[None, :]) ** 2).sum(axis=1))
-    K = min(int(K), len(d))
-    o = np.argsort(d, kind="stable")[:K]
-    h = max(float(d[o[-1]]) * 1.05, 1e-9)
-    w = (1.0 - np.clip(d[o] / h, 0, 1) ** 3) ** 3
-    return o, w, d[o]
-
-
-def sim_knn_check(ev: pd.DataFrame, feats: List[str], sc: Dict[str, Any], cutoff: pd.Timestamp, K: int = 150,
-                  max_pre: int = 6000, max_post: int = 3000, seed: int = 9) -> Dict[str, Any]:
-    """Out of sample: does the look-alike average of R predict a trade better than the setup's plain average? For
-    every completed trade after the cutoff, the K nearest completed trades of the same setup before it (by the
-    same indicators) give a weighted mean R. One vote per setup and date; the information coefficient is the rank
-    correlation of the look-alike forecast's deviation from the setup average with the realized deviation.
-    The feature scaler is fit on pre-cutoff rows only (the paths view's full-sample scaler is ignored here). Neighbors
-    must also have finished by the cutoff when exit_date is present, so their R is not realized inside the holdout."""
-    done = ev[(ev["status"] == 0) & ~ev["setup"].isin(RK_SKIP) & np.isfinite(ev["r"])].copy()
-    if "exit_date" in done.columns:
-        done["_exit"] = pd.to_datetime(done["exit_date"])
-    rng = np.random.default_rng(seed)
-    parts = []
-    for sid, g in done.groupby("setup", sort=False):
-        pre = g[g["date"] < cutoff]
-        if "_exit" in pre.columns:
-            pre = pre[pre["_exit"].isna() | (pre["_exit"] <= cutoff)]
-        post = g[g["date"] >= cutoff]
-        if len(pre) < 60 or len(post) < 20:
-            continue
-        if len(pre) > max_pre:
-            pre = pre.sort_values("date").iloc[-max_pre:]
-        if len(post) > max_post:
-            post = post.iloc[np.sort(rng.choice(len(post), max_post, replace=False))]
-        base = float(pre["r"].mean())
-        if feats:
-            sc_pre = sim_scaler(pre[feats])          # holdout features must not set winsor / mean / sd
-            Zp, Zq = sim_transform(pre[feats], sc_pre), sim_transform(post[feats], sc_pre)
-            k = min(K, len(pre))
-            pred = np.empty(len(post))
-            rp = pre["r"].to_numpy(float)
-            n2p = (Zp ** 2).sum(axis=1)
-            for a in range(0, len(post), 500):
-                q = Zq[a:a + 500]
-                d2 = np.maximum((q ** 2).sum(axis=1)[:, None] + n2p[None, :] - 2 * q @ Zp.T, 0)
-                nn = np.argpartition(d2, k - 1, axis=1)[:, :k]
-                dk = np.sqrt(np.take_along_axis(d2, nn, axis=1))
-                h = np.maximum(dk.max(axis=1, keepdims=True) * 1.05, 1e-9)
-                wk = (1 - np.clip(dk / h, 0, 1) ** 3) ** 3
-                pred[a:a + 500] = (wk * rp[nn]).sum(axis=1) / np.maximum(wk.sum(axis=1), 1e-12)
-        else:
-            pred = np.full(len(post), base)
-        parts.append(pd.DataFrame({"setup": sid, "date": post["date"].to_numpy(), "r": post["r"].to_numpy(float),
-                                   "pred": pred, "base": base}))
-    if not parts:
-        return {}
-    T = pd.concat(parts, ignore_index=True)
-    D = T.groupby(["setup", "date"], sort=False).agg(r=("r", "mean"), pred=("pred", "mean"), base=("base", "first"),
-                                                     n=("r", "size")).reset_index()
-    D["dev_p"], D["dev_r"] = D["pred"] - D["base"], D["r"] - D["base"]
-    ic = float(pd.Series(D["dev_p"]).rank().corr(pd.Series(D["dev_r"]).rank())) if len(D) > 10 else np.nan
-    mse_b, mse_k = float(np.mean(D["dev_r"] ** 2)), float(np.mean((D["r"] - D["pred"]) ** 2))
-    D["tercile"] = D.groupby("setup")["dev_p"].transform(
-        lambda s: pd.qcut(s.rank(method="first"), 3, labels=False) if len(s) >= 6 else np.nan)
-    terc = D.dropna(subset=["tercile"]).groupby("tercile").agg(r=("r", "mean"), dev_r=("dev_r", "mean"),
-                                                               rows=("r", "size")).reset_index()
-    rows_ = []
-    for sid, g in D.groupby("setup", sort=False):
-        rows_.append({"setup": sid, "rows": len(g),
-                      "ic": float(g["dev_p"].rank().corr(g["dev_r"].rank())) if len(g) > 10 else np.nan,
-                      "top_minus_bottom": float(g.loc[g["dev_p"] >= g["dev_p"].quantile(2 / 3), "r"].mean()
-                                                - g.loc[g["dev_p"] <= g["dev_p"].quantile(1 / 3), "r"].mean())})
-    by = pd.DataFrame(rows_)
-    by["setup_lbl"] = by["setup"].map(lambda s: LG_SETUPS[s][1])
-    return {"ic": ic, "rows": int(len(D)), "r2_oos": 1.0 - mse_k / mse_b if mse_b > 0 else np.nan, "terc": terc,
-            "by": by, "spread": float(terc["r"].iloc[-1] - terc["r"].iloc[0]) if len(terc) == 3 else np.nan}
-
-
-# ── 2. indicator model: hierarchical Student-t regression by Gibbs sampling ───────
-
-def sim_model_rows(ev: pd.DataFrame, feats: List[str]) -> pd.DataFrame:
-    """One row per setup and signal date: the mean R of that date's completed trades and the mean of each indicator."""
-    done = ev[(ev["status"] == 0) & ~ev["setup"].isin(RK_SKIP) & np.isfinite(ev["r"])]
-    if done.empty:
-        return pd.DataFrame()
-    agg = {"r": ("r", "mean"), "n": ("r", "size"), "hold": ("hold", "median")}
-    agg.update({f: (f, "mean") for f in feats})
-    D = done.groupby(["setup", "date"], sort=True).agg(**agg).reset_index()
-    D["family"] = D["setup"].map(lambda s: LG_SETUPS[s][0])
-    return D
-
-
-def sim_overlap_factor(D: pd.DataFrame, resid: np.ndarray, horizon: int) -> float:
-    """How many signal-date rows make one independent observation: per setup, the Newey-West variance of the mean
-    residual over the plain one (lags = the longer of the edge window and the 75th-percentile hold), pooled by rows."""
-    ks, ns = [], []
-    for sid, pos in D.groupby("setup", sort=False).indices.items():
-        if len(pos) < 30:
-            continue
-        e = resid[pos]
-        lags = max(int(horizon), int(np.nanpercentile(D["hold"].to_numpy(float)[pos], 75)) if np.isfinite(
-            D["hold"].to_numpy(float)[pos]).any() else int(horizon))
-        _, se = lg_nw(e, lags)
-        v = float(np.var(e, ddof=1))
-        if v > 0 and np.isfinite(se):
-            ks.append(se ** 2 * len(e) / v)
-            ns.append(len(e))
-    if not ks:
-        return 1.0
-    return float(np.clip(np.average(ks, weights=ns), 1.0, 25.0))
-
-
-def sim_gibbs(y: np.ndarray, X: np.ndarray, s_idx: np.ndarray, f_of_s: np.ndarray, k_temper: float = 1.0,
-              chains: int = 4, iters: int = 1500, warm: int = 500, seed: int = 7,
-              prior: Optional[Dict[str, float]] = None, progress=None) -> Dict[str, np.ndarray]:
-    """Gibbs sampler for
-        y_i ~ Student-t(nu, a[s_i] + X_i beta, sigma)          (as a scale mixture: N(., sigma^2 / lam_i), lam_i ~ G(nu/2, nu/2))
-        a_s ~ N(mu[f_s], tau^2),  mu_f ~ N(0, mu_sd^2),  beta_j ~ N(0, beta_sd^2),  tau ~ half-Cauchy(0, A),
-        sigma^2 ~ IG(a0, b0),  nu on a grid with a flat prior.
-    The Gaussian kernel is raised to 1/k (a tempered likelihood): with k > 1 each row carries 1/k of an independent
-    observation's information, which is how overlapping trades are charged.
-    Blocks: nu with the scales integrated out, then the scales; beta; tau by Metropolis on its marginal with the
-    setup effects and family means integrated out, then the family means, then the setup effects; sigma^2. The
-    collapsed blocks keep a tight family (small tau) from chaining its setups to the family mean."""
-    pr = {**SIM_PRIOR, **(prior or {})}
-    y = np.asarray(y, float)
-    X = np.asarray(X, float).reshape(len(y), -1)
-    n, p = X.shape
-    S, F = len(f_of_s), int(np.max(f_of_s)) + 1
-    k = float(max(k_temper, 1.0))
-    keep = iters - warm
-    rng = np.random.default_rng(seed)
-    out = {"beta": np.zeros((chains, keep, p)), "a": np.zeros((chains, keep, S)), "mu": np.zeros((chains, keep, F)),
-           "tau": np.zeros((chains, keep)), "sigma": np.zeros((chains, keep)), "nu": np.zeros((chains, keep))}
-    cnt = np.bincount(s_idx, minlength=S).astype(float)
-    ybar = np.bincount(s_idx, y, minlength=S) / np.maximum(cnt, 1)
-    G = SIM_NU_GRID
-    h_ = 0.5 / k
-    lg_half = np.array([math.lgamma(g / 2) for g in G])
-    lg_h = np.array([math.lgamma(g / 2 + h_) for g in G])
-    eye = np.eye(p) / pr["beta_sd"] ** 2
-    A2 = pr["tau_A"] ** 2
-    m2 = pr["mu_sd"] ** 2
-
-    def ll_tau(t2: float, ys_: np.ndarray, inv_sw: np.ndarray) -> float:
-        """log p(setup means | tau) with the setup effects and the family means integrated out: per family the
-        setup means are N(0, diag(tau^2 + 1/P_s) + mu_sd^2 11'), in closed form (Sherman-Morrison)."""
-        v = t2 + inv_sw
-        s1 = np.bincount(f_of_s, 1.0 / v, minlength=F)
-        s2 = np.bincount(f_of_s, ys_ / v, minlength=F)
-        return float(-0.5 * (np.log(v).sum() + np.log1p(m2 * s1).sum() + (ys_ * ys_ / v).sum()
-                             - (m2 * s2 * s2 / (1.0 + m2 * s1)).sum()))
-
-    def lp_tau(lt: float) -> float:                    # half-Cauchy(0, A) on tau, on the log scale (Jacobian tau)
-        return float(lt - math.log1p(math.exp(2 * lt) / A2))
-    for c in range(chains):
-        beta = rng.normal(0, 0.05, p)
-        a = ybar + rng.normal(0, 0.1, S)
-        mu = np.zeros(F)
-        tau2 = 0.05 * math.exp(rng.normal(0, 0.5))
-        sig2 = float(np.var(y)) * math.exp(rng.normal(0, 0.3)) + 1e-9
-        nu = float(rng.choice(G))
-        for it in range(iters):
-            xb = X @ beta if p else 0.0
-            r = y - a[s_idx] - xb
-            q = r * r / (2 * k * sig2)
-            # nu with the scales integrated out (the tempered Student-t marginal), then the scales given nu: a
-            # blocked step that mixes far better than drawing nu given the scales
-            ll = n * (G / 2 * np.log(G / 2) - lg_half + lg_h) - (G / 2 + h_) * np.log(G[:, None] / 2 + q[None, :]).sum(axis=1)
-            pg = np.exp(ll - ll.max())
-            nu = float(rng.choice(G, p=pg / pg.sum()))
-            lam = rng.gamma(nu / 2 + h_, 1.0 / (nu / 2 + q))
-            w = lam / (k * sig2)
-            if p:
-                Xw = X * w[:, None]
-                prec = X.T @ Xw + eye
-                Lc = np.linalg.cholesky(prec)
-                mean = np.linalg.solve(prec, Xw.T @ (y - a[s_idx]))
-                beta = mean + np.linalg.solve(Lc.T, rng.standard_normal(p))
-                xb = X @ beta
-            yr = y - xb
-            sw, swy = np.bincount(s_idx, w, minlength=S), np.bincount(s_idx, w * yr, minlength=S)
-            # family means with the setup effects integrated out, then the setup effects given them: the block
-            # that keeps a tight family (small tau) from chaining every setup to its family mean
-            ys_ = swy / np.maximum(sw, 1e-300)
-            inv_sw = 1.0 / np.maximum(sw, 1e-300)
-            lt = math.log(tau2) / 2                     # tau by Metropolis on its marginal (a and mu integrated out)
-            cur = ll_tau(tau2, ys_, inv_sw) + lp_tau(lt)
-            for _ in range(3):
-                lt2 = lt + 0.5 * rng.standard_normal()
-                new = ll_tau(math.exp(2 * lt2), ys_, inv_sw) + lp_tau(lt2)
-                if math.log(rng.random() + 1e-300) < new - cur:
-                    lt, cur = lt2, new
-            tau2 = math.exp(2 * lt)
-            v_s = tau2 + inv_sw
-            prec_m = np.bincount(f_of_s, 1.0 / v_s, minlength=F) + 1.0 / pr["mu_sd"] ** 2
-            mu = np.bincount(f_of_s, ys_ / v_s, minlength=F) / prec_m + rng.standard_normal(F) / np.sqrt(prec_m)
-            prec_a = sw + 1.0 / tau2
-            a = (swy + mu[f_of_s] / tau2) / prec_a + rng.standard_normal(S) / np.sqrt(prec_a)
-            r = yr - a[s_idx]
-            sig2 = 1.0 / rng.gamma(pr["s_a0"] + n / (2 * k), 1.0 / (pr["s_b0"] + float((lam * r * r).sum()) / (2 * k)))
-            if it >= warm:
-                j = it - warm
-                out["beta"][c, j], out["a"][c, j], out["mu"][c, j] = beta, a, mu
-                out["tau"][c, j], out["sigma"][c, j], out["nu"][c, j] = math.sqrt(tau2), math.sqrt(sig2), nu
-            if progress is not None and it % 100 == 0:
-                progress((c * iters + it) / (chains * iters))
-    return out
-
-
-def sim_rhat(x: np.ndarray) -> float:
-    """Split R-hat (Gelman et al.) for one parameter, x = chains x draws."""
-    x = np.asarray(x, float)
-    m, d = x.shape
-    h = d // 2
-    if h < 4:
-        return np.nan
-    z = np.concatenate([x[:, :h], x[:, h:2 * h]], axis=0)
-    W = float(z.var(axis=1, ddof=1).mean())
-    B = float(h * z.mean(axis=1).var(ddof=1))
-    if W <= 0:
-        return 1.0
-    return float(math.sqrt(((h - 1) / h * W + B / h) / W))
-
-
-def sim_ess(x: np.ndarray) -> float:
-    """Effective sample size from the chains' averaged autocorrelation (Geyer's initial positive sequence)."""
-    x = np.asarray(x, float)
-    m, d = x.shape
-    xc = x - x.mean(axis=1, keepdims=True)
-    f = np.fft.rfft(xc, n=2 * d, axis=1)
-    ac = np.fft.irfft(f * np.conj(f), axis=1)[:, :d] / d
-    acm = ac.mean(axis=0)
-    if acm[0] <= 0:
-        return float(m * d)
-    rho = acm / acm[0]
-    s_, t = 0.0, 1
-    while t + 1 < d:
-        pair = rho[t] + rho[t + 1]
-        if pair < 0:
-            break
-        s_ += pair
-        t += 2
-    return float(min(m * d, m * d / max(1.0 + 2.0 * s_, 1e-9)))
-
-
-def sim_fit(ev: pd.DataFrame, feats: List[str], cutoff: Optional[pd.Timestamp], horizon: int, fit_on: str = "disc",
-            chains: int = 4, iters: int = 1500, warm: int = 500, seed: int = 7, progress=None) -> Dict[str, Any]:
-    """Build the rows, fit the scaler and the overlap factor on the fit sample, run the sampler and summarize."""
-    D = sim_model_rows(ev, feats)
-    if D.empty:
-        return {"err": "No completed trades in the ledger."}
-    fit_mask = (D["date"] < cutoff).to_numpy() if (fit_on == "disc" and cutoff is not None) else np.ones(len(D), bool)
-    Dfit = D[fit_mask].reset_index(drop=True)
-    vc = Dfit["setup"].value_counts()
-    keep_s = [s for s in LG_SETUPS if vc.get(s, 0) >= 10]
-    Dfit = Dfit[Dfit["setup"].isin(keep_s)].reset_index(drop=True)
-    if len(Dfit) < 50 or not keep_s:
-        return {"err": "Too few signal dates to fit (at least 50 rows, 10 per setup)."}
-    sc = sim_scaler(Dfit[feats]) if feats else {"cols": []}
-    X = sim_transform(Dfit, sc) if feats else np.zeros((len(Dfit), 0))
-    y = Dfit["r"].to_numpy(float)
-    setups = keep_s
-    fam_set = {LG_SETUPS[s][0] for s in setups}
-    fams = [f_ for f_ in LG_FAMILIES if f_ in fam_set] + sorted(fam_set - set(LG_FAMILIES))
-    s_idx = pd.Index(setups).get_indexer(Dfit["setup"])
-    f_of_s = np.array([fams.index(LG_SETUPS[s][0]) for s in setups])
-    # indicators centred within each setup: beta is the within-setup effect (does more of it help pick trades of
-    # the same setup?), the setup's own level sits in its effect, and the two stop competing in the sampler
-    xs_mean = (np.vstack([X[s_idx == j].mean(axis=0) for j in range(len(setups))]) if X.shape[1]
-               else np.zeros((len(setups), 0)))
-    X = X - xs_mean[s_idx] if X.shape[1] else X
-    # overlap factor from a quick ridge fit's residuals
-    ybar = pd.Series(y).groupby(s_idx).transform("mean").to_numpy()
-    if X.shape[1]:
-        b_r = np.linalg.solve(X.T @ X + 10.0 * np.eye(X.shape[1]), X.T @ (y - ybar))
-        res0 = y - ybar - X @ b_r
-    else:
-        res0 = y - ybar
-    k = sim_overlap_factor(Dfit, res0, horizon)
-    t0 = time.time()
-    draws = sim_gibbs(y, X, s_idx, f_of_s, k, chains, iters, warm, seed, progress=progress)
-    secs = time.time() - t0
-    flat = lambda a_: a_.reshape((a_.shape[0] * a_.shape[1],) + a_.shape[2:])     # also with no indicators
-    beta, a, mu = flat(draws["beta"]), flat(draws["a"]), flat(draws["mu"])
-    diag = []
-    for j, f_ in enumerate(feats):
-        diag.append({"param": sim_label(f_), "kind": "indicator", "rhat": sim_rhat(draws["beta"][:, :, j]),
-                     "ess": sim_ess(draws["beta"][:, :, j])})
-    for j, s_ in enumerate(setups):
-        diag.append({"param": LG_SETUPS[s_][1], "kind": "setup", "rhat": sim_rhat(draws["a"][:, :, j]),
-                     "ess": sim_ess(draws["a"][:, :, j])})
-    for nm in ("tau", "sigma", "nu"):
-        diag.append({"param": nm, "kind": "scale", "rhat": sim_rhat(draws[nm]), "ess": sim_ess(draws[nm])})
-    diag = pd.DataFrame(diag)
-    coef = pd.DataFrame({"feature": feats, "label": [sim_label(f_) for f_ in feats],
-                         "med": np.median(beta, axis=0) if feats else [], "lo": np.percentile(beta, 5, axis=0) if feats else [],
-                         "hi": np.percentile(beta, 95, axis=0) if feats else [], "p_pos": (beta > 0).mean(axis=0) if feats else [],
-                         "sd_raw": sc["sd"] if feats else []})
-    raw = Dfit.groupby("setup")["r"].agg(["mean", "size"])
-    eff = pd.DataFrame({"setup_id": setups, "setup": [LG_SETUPS[s_][1] for s_ in setups],
-                        "family": [LG_SETUPS[s_][0] for s_ in setups],
-                        "raw": raw.reindex(setups)["mean"].to_numpy(), "rows": raw.reindex(setups)["size"].to_numpy()})
-    # residual pool for the posterior predictive: each completed trade minus its date row's fitted mean
-    a_hat, b_hat = a.mean(axis=0), (beta.mean(axis=0) if X.shape[1] else np.zeros(0))
-    done = ev[(ev["status"] == 0) & ev["setup"].isin(setups) & np.isfinite(ev["r"])]
-    if fit_on == "disc" and cutoff is not None:
-        done = done[done["date"] < cutoff]
-    fitted_row = a_hat[s_idx] + (X @ b_hat if X.shape[1] else 0.0)
-    key_fit = pd.Series(fitted_row, index=pd.MultiIndex.from_arrays([Dfit["setup"], Dfit["date"]]))
-    fr = key_fit.reindex(pd.MultiIndex.from_arrays([done["setup"], done["date"]])).to_numpy()
-    resid = pd.DataFrame({"setup": done["setup"].to_numpy(), "r": done["r"].to_numpy(float),
-                          "e": done["r"].to_numpy(float) - fr}).dropna()
-    # The Student-t location is a robust centre: with skewed R (many small losses, a few big winners) it sits below
-    # the mean. Each setup's mean residual puts it back, so every "expected R" below is a mean, and the residual
-    # pool is centred to match.
-    ebar = resid.groupby("setup")["e"].mean().reindex(setups).fillna(0.0).to_numpy()
-    eff["raw"] = resid.groupby("setup")["r"].mean().reindex(setups).to_numpy()     # trade-weighted, like "post"
-    resid["e"] = resid["e"] - resid["setup"].map(dict(zip(setups, ebar))).fillna(0.0)
-    typ = a + ebar[None, :]                            # indicators are centred within setup: the typical trade
-    eff["post"], eff["lo"], eff["hi"] = np.median(typ, axis=0), np.percentile(typ, 5, axis=0), np.percentile(typ, 95, axis=0)
-    eff["p_pos"] = (typ > 0).mean(axis=0)
-    eff["centre"] = np.median(a, axis=0)
-    # holdout check
-    hold = None
-    if fit_on == "disc" and cutoff is not None:
-        Dh = D[(~fit_mask) & D["setup"].isin(setups)].reset_index(drop=True)
-        if len(Dh) >= 30:
-            sh = pd.Index(setups).get_indexer(Dh["setup"])
-            Xh = (sim_transform(Dh, sc) - xs_mean[sh]) if feats else np.zeros((len(Dh), 0))
-            part = Xh @ b_hat if Xh.shape[1] else np.zeros(len(Dh))
-            pred = a_hat[sh] + ebar[sh] + part
-            yh = Dh["r"].to_numpy(float)
-            dev = yh - a_hat[sh]
-            ic = float(pd.Series(part).rank().corr(pd.Series(dev).rank())) if Xh.shape[1] else np.nan
-            Dh = Dh.assign(pred=pred, part=part, dev=dev)
-            try:
-                Dh["bin"] = pd.qcut(Dh["part"].rank(method="first"), 5, labels=False) if Xh.shape[1] else 0
-            except Exception:
-                Dh["bin"] = 0
-            bins = Dh.groupby("bin").agg(pred=("pred", "mean"), real=("r", "mean"), rows=("r", "size")).reset_index()
-            mse_s = float(np.mean((yh - a_hat[sh] - ebar[sh]) ** 2))
-            mse_f = float(np.mean((yh - pred) ** 2))
-            hold = {"rows": int(len(Dh)), "ic": ic, "t": ic * math.sqrt(len(Dh) / k) if np.isfinite(ic) else np.nan,
-                    "bins": bins, "r2_vs_setup": 1 - mse_f / mse_s if mse_s > 0 else np.nan,
-                    "real": float(yh.mean()), "pred": float(pred.mean())}
-    # posterior predictive check on the fit rows
-    rng = np.random.default_rng(seed + 1)
-    pick = rng.choice(len(beta), size=min(20, len(beta)), replace=False)
-    nu_f, sg = draws["nu"].reshape(-1), draws["sigma"].reshape(-1)
-    reps = []
-    for q in pick:
-        m_ = a[q][s_idx] + (X @ beta[q] if X.shape[1] else 0.0)
-        reps.append(m_ + sg[q] * rng.standard_t(nu_f[q], size=len(y)))
-    qs = [1, 5, 25, 50, 75, 95, 99]
-    ppc = pd.DataFrame({"quantile": [f"{q_}%" for q_ in qs], "observed": np.percentile(y, qs),
-                        "model": np.percentile(np.concatenate(reps), qs)})
-    return {"feats": feats, "sc": sc, "setups": setups, "fams": fams, "f_of_s": f_of_s, "k": k, "draws": draws,
-            "beta": beta, "a": a, "mu": mu, "tau": draws["tau"].reshape(-1), "sigma": sg, "nu": nu_f,
-            "diag": diag, "coef": coef, "eff": eff, "resid": resid, "hold": hold, "ppc": ppc, "rows": int(len(Dfit)),
-            "fit_on": fit_on, "cutoff": cutoff, "secs": secs, "chains": chains, "keep": iters - warm,
-            "xs_mean": xs_mean, "ebar": ebar, "first": Dfit["date"].min(), "last": Dfit["date"].max()}
-
-
-# ── 3. posterior predictive ──────────────────────────────────────────────
-
-def sim_mu_draws(fit: Dict[str, Any], sid: str, z: Optional[np.ndarray] = None) -> np.ndarray:
-    """Posterior draws of a setup's expected R per trade at standardized indicators z (None: the setup's typical).
-    The model's indicators are centred within each setup, so z is measured from the setup's own average."""
-    j = fit["setups"].index(sid)
-    base = fit["a"][:, j] + float(fit.get("ebar", np.zeros(len(fit["setups"])))[j])
-    if z is None or not len(fit["feats"]):
-        return base
-    return base + fit["beta"] @ (np.asarray(z, float) - fit["xs_mean"][j])
-
-
-def sim_resid_pool(fit: Dict[str, Any], sid: str, m: int = 400, seed: int = 4) -> np.ndarray:
-    e = fit["resid"].loc[fit["resid"]["setup"] == sid, "e"].to_numpy(float)
-    if len(e) > m:
-        e = np.random.default_rng(seed).choice(e, m, replace=False)
-    return e
-
-
-def sim_bayes_kelly(mu: np.ndarray, e: np.ndarray, r_emp: np.ndarray, S: int = 400, seed: int = 6,
-                    grid: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """Bayesian Kelly: the stake f maximizing the posterior average of E[log(1 + f R)], where each posterior draw has
-    its own trade distribution (its expected R plus the setup's residual shape, Dirichlet-weighted). For log utility
-    this is the Bayes decision, and it shrinks only by about sigma^2 / (sigma^2 + Var(mu)): little when the edge is
-    well measured next to the trade noise. The cautious Kelly sizes for the 10th-percentile edge instead (a lower
-    confidence bound), and the plug-in Kelly on the realized trades treats the sample as the truth."""
-    rng = np.random.default_rng(seed)
-    grid = F_GRID[F_GRID <= 0.5] if grid is None else grid
-    if len(mu) > S:
-        mu = rng.choice(mu, S, replace=False)
-    W = rng.dirichlet(np.ones(len(e)), size=len(mu))
-    R = mu[:, None] + e[None, :]
-    G = np.empty((len(mu), len(grid)))
-    for t, f in enumerate(grid):
-        x = 1.0 + f * R
-        ok = (x > 0).all(axis=1)                       # a draw that can wipe out the stake has -inf growth there
-        with np.errstate(divide="ignore", invalid="ignore"):
-            G[:, t] = np.where(ok, (W * np.log(np.where(x > 0, x, 1.0))).sum(axis=1), -np.inf)
-    gbar = G.mean(axis=0)
-    gbar = np.where(np.isfinite(gbar), gbar, -np.inf)
-    i_b = int(np.argmax(gbar))
-    f_b = float(grid[i_b]) if gbar[i_b] > 0 else 0.0
-    g_plug = growth_curve(r_emp, grid) if len(r_emp) else np.full(len(grid), np.nan)
-    f_p, _ = kelly_from_returns(r_emp) if len(r_emp) else (0.0, 0.0)
-    p_pos = float((G[:, i_b] > 0).mean()) if f_b > 0 else np.nan
-    mu10 = float(np.percentile(mu, 10))
-    f_c, _ = kelly_from_returns(mu10 + e) if len(e) >= 20 else (0.0, 0.0)
-    g_draw = np.percentile(np.where(np.isfinite(G), G, np.nan), [10, 50, 90], axis=0)
-    return {"grid": grid, "g_bayes": gbar, "g_plug": g_plug, "g_p10": g_draw[0], "g_p90": g_draw[2], "f_bayes": f_b,
-            "f_plug": float(f_p), "f_caut": float(min(f_c, f_b)) if f_b > 0 else 0.0, "mu10": mu10,
-            "p_growth_pos": p_pos}
-
-
-def sim_equity(mu: np.ndarray, e: np.ndarray, f: float, n_trades: int = 100, sims: int = 2000, dd: float = 0.2,
-               seed: int = 8, r_emp: Optional[np.ndarray] = None) -> Dict[str, Any]:
-    """Equity paths for the next n_trades at a stake f of equity per 1R. Bayesian: every path keeps one posterior draw
-    of the expected R for all its trades, so a path that drew a weak edge stays weak. Plug-in: the realized trades
-    resampled, as if the sample were the truth. Trades are taken one after another (no overlap)."""
-    rng = np.random.default_rng(seed)
-    md = rng.choice(mu, sims, replace=True)
-    R = md[:, None] + rng.choice(e, (sims, n_trades), replace=True)
-
-    def stats(Rm):
-        eq = np.cumprod(np.maximum(1.0 + f * Rm, 1e-9), axis=1)
-        eq = np.concatenate([np.ones((len(Rm), 1)), eq], axis=1)
-        peak = np.maximum.accumulate(eq, axis=1)
-        mdd = (1 - eq / peak).max(axis=1)
-        Q = np.percentile(eq, [5, 25, 50, 75, 95], axis=0)
-        return {"fan": pd.DataFrame({"trade": np.arange(n_trades + 1), "p05": Q[0], "p25": Q[1], "p50": Q[2],
-                                     "p75": Q[3], "p95": Q[4]}),
-                "p_dd": float((mdd >= dd).mean()), "p_loss": float((eq[:, -1] < 1).mean()),
-                "med_end": float(np.median(eq[:, -1])), "mdd_med": float(np.median(mdd))}
-
-    out = {"bayes": stats(R)}
-    if r_emp is not None and len(r_emp):
-        out["plug"] = stats(rng.choice(np.asarray(r_emp, float), (sims, n_trades), replace=True))
-    return out
-
-
-def _sim_cutoff(ev: pd.DataFrame, hold: float) -> Optional[pd.Timestamp]:
-    done = ev[ev["status"] == 0]
-    if done.empty:
-        return None
-    ud = np.sort(done["date"].unique())
-    return pd.Timestamp(ud[min(len(ud) - 1, int(len(ud) * (1 - hold)))])
-
-
-def _sim_sanitize(key: str, options: List[Any], multi: bool = False, default: Any = None) -> None:
-    """Drop a stale widget value before the widget is drawn (options change when the ledger is rebuilt)."""
-    ss = st.session_state
-    if multi:
-        if key in ss:
-            ss[key] = [v for v in (ss[key] or []) if v in options]
-        elif default is not None:
-            ss[key] = [v for v in default if v in options]
-    elif key in ss and ss[key] not in options:
-        if options:
-            ss[key] = options[0]
-        else:
-            del ss[key]
-
-
 def sim_plan_txt(rules: Dict[str, Any], tail: str = "no time limit") -> str:
     """The trim-and-trail plan in one sentence."""
     if rules.get("plan") != "trim":
@@ -19946,32 +17129,8 @@ def sim_plan_txt(rules: Dict[str, Any], tail: str = "no time limit") -> str:
         bits.append(f"a trade not yet trimmed that closes {thr} at session {n_} is cut there" if rules.get("fail_once", False)
                     else f"a trade not yet trimmed is cut at its first close {thr} from session {n_} on")
     return "; ".join(bits) + (f"; {tail}." if tail else ".")
-POS_MIN_MATCH = 150                # look-alike trades wanted per position (bandwidth widens until reached)
-POS_EXT50 = (0.20, 0.40)           # TraderLion (Master the art of selling): high 20% / 40% over the 50-day
-POS_ACTIONS = {"stopped": "STOP HIT", "cut": "SELL: not working", "sell_rest": "SELL THE REST", "trim": "TRIM",
-               "sell_signal": "SELL: exit signal",
-               "raise": "RAISE STOP", "extended": "TRIM INTO STRENGTH", "hold": "HOLD", "n/a": "CAN'T READ"}
 POS_ACTION_TONE = {"stopped": "bad", "cut": "bad", "sell_rest": "bad", "sell_signal": "bad", "trim": "warn", "raise": "warn",
                    "extended": "warn", "hold": "good", "n/a": ""}
-
-
-def pos_book_rows(book: pd.DataFrame) -> pd.DataFrame:
-    """The share rows of the Book, cleaned: upper-case tickers, numbers, the initial stop (the stop when blank) and
-    the entry date."""
-    if book is None or not len(book):
-        return pd.DataFrame(columns=BOOK_COLS)
-    b = book.copy()
-    b = b[(b.get("sleeve", "shares").fillna("shares") == "shares") & b["ticker"].notna()]
-    b["ticker"] = b["ticker"].astype(str).str.strip().str.upper()
-    for c in ("shares", "entry", "stop", "init_stop"):
-        b[c] = pd.to_numeric(b.get(c), errors="coerce")
-    b["init_stop"] = b["init_stop"].where(b["init_stop"].notna(), b["stop"])
-    b["entry_date"] = pd.to_datetime(b.get("entry_date"), errors="coerce")
-    b["trimmed"] = b.get("trimmed", False)
-    b["trimmed"] = b["trimmed"].fillna(False).astype(bool) if len(b) else b["trimmed"]
-    b["setup"] = b.get("setup", "").fillna("").astype(str) if "setup" in b else ""
-    b = b[(b["shares"].fillna(0) > 0) & (b["entry"].fillna(0) > 0) & (b["ticker"] != "")]
-    return b.reset_index(drop=True)
 
 
 def pos_setup_id(txt: str) -> str:
@@ -19990,298 +17149,14 @@ def pos_setup_id(txt: str) -> str:
             return sid
     return ""
 
-
-def pos_status(P: Dict[str, pd.DataFrame], pos: pd.DataFrame, rules: Dict[str, Any]) -> pd.DataFrame:
-    """Where each position stands on the last bar, and what the trim-and-trail plan says to do now. `rules` are
-    sim_trade_rules under the plan (trim at rules['tgt'] R, the rest's stop, its exit, the time stop)."""
-    C, H, L = P["close"], P["high"], P["low"]
-    idx = C.index
-    atr = _mc_atr(H, L, C, 14)
-    ma = pd.DataFrame(sim_ma_panel(C, rules), index=idx, columns=C.columns) if rules["kind"] == "ma" else None
-    sgp = sim_sig_panel(C, rules, P.get("volume"))
-    sgp = pd.DataFrame(sgp, index=idx, columns=C.columns) if sgp is not None else None
-    s50 = C.rolling(50, min_periods=50).mean()
-    rows = []
-    for _, p in pos.iterrows():
-        t = p["ticker"]
-        out = {"ticker": t, "shares": float(p["shares"]), "entry": float(p["entry"]), "stop": _n(p.get("stop"), np.nan),
-               "init_stop": _n(p.get("init_stop"), np.nan), "trimmed": bool(p.get("trimmed", False)),
-               "setup": str(p.get("setup") or ""), "entry_date": p.get("entry_date"), "action": "n/a", "actions": [],
-               "why": ""}
-        if t not in C.columns or C[t].dropna().empty:
-            out["why"] = "Not in the loaded list: add it to the universe to read it."
-            rows.append(out)
-            continue
-        c_, h_, l_ = C[t], H[t], L[t]
-        ed = p.get("entry_date")
-        e = int(idx.searchsorted(pd.Timestamp(ed))) if pd.notna(ed) else len(idx) - 1
-        date_note = "" if pd.notna(ed) else "no entry date, so counted from the last bar; "
-        e = min(max(e, 0), len(idx) - 1)
-        R0 = out["entry"] - out["init_stop"]
-        if not (np.isfinite(R0) and R0 > 0):
-            out["why"] = "Needs an initial stop under the entry to measure R."
-            rows.append(out)
-            continue
-        last, days = float(c_.iloc[-1]), len(idx) - e
-        hi_s, lo_s = float(h_.iloc[e:].max()), float(l_.iloc[e:].min())
-        trim_lvl = out["entry"] + float(rules["tgt"]) * R0
-        reached = hi_s >= trim_lvl
-        reach_dt = h_.iloc[e:][h_.iloc[e:] >= trim_lvl].index.min() if reached else pd.NaT
-        trimmed = out["trimmed"]
-        # the plan's stop now
-        ps = out["init_stop"]
-        t_i = int(idx.get_indexer([reach_dt])[0]) if reached and pd.notna(reach_dt) else e     # the trim bar (else entry)
-        no_tgt = bool(rules.get("no_target"))
-        if trimmed or reached:
-            sr = float(rules.get("trim_stop_r", 0.0))
-            if np.isfinite(sr):
-                ps = max(ps, out["entry"] + sr * R0)
-            if rules["kind"] in ("chandelier", "atr_close"):          # ratcheted bar by bar from the trim, as lg_label does
-                ref_s = (h_ if rules["kind"] == "chandelier" else c_).iloc[e:].cummax()
-                lv_s = (ref_s - float(rules["trail_k"]) * atr[t].iloc[e:]).iloc[max(t_i - e, 0):]
-                if lv_s.notna().any():
-                    ps = max(ps, float(lv_s.max()))
-        elif no_tgt and rules["kind"] in ("chandelier", "atr_close"):
-            # no-target plans trail from entry (trail_from="entry" in sim_trade_rules)
-            ref_s = (h_ if rules["kind"] == "chandelier" else c_).iloc[e:].cummax()
-            lv_s = ref_s - float(rules["trail_k"]) * atr[t].iloc[e:]
-            if lv_s.notna().any():
-                ps = max(ps, float(lv_s.max()))
-        elif float(rules.get("be_r", 0)) > 0 and hi_s >= out["entry"] + float(rules["be_r"]) * R0:
-            ps = max(ps, out["entry"])
-        # the rest's exit: closes in a row under the average
-        under_n, ma_now = 0, np.nan
-        if ma is not None:
-            mv = ma[t]
-            ma_now = float(mv.iloc[-1])
-            # trimmed without the target printing: still count from entry+1; no-target / unreached: from entry
-            if trimmed and not reached and not no_tgt:
-                cnt_from = e + 1
-            else:
-                cnt_from = e if (no_tgt or not reached) else t_i + 1
-            below = (c_ < mv).iloc[cnt_from:].to_numpy()[::-1]
-            under_n = (int(np.argmin(below)) if not below.all() else len(below)) if len(below) else 0
-        # the time stop
-        fn, fr = int(rules.get("fail_n", 0)), float(rules.get("fail_r", 0.0))
-        fail = False
-        if fn > 0 and not (trimmed or reached) and days >= fn:
-            lvl_f = out["entry"] + fr * R0
-            if rules.get("fail_once", True):
-                fail = float(c_.iloc[e + fn - 1]) < lvl_f
-            else:
-                fail = bool((c_.iloc[e + fn - 1:] < lvl_f).any())
-        ext50 = float(h_.iloc[-1] / s50[t].iloc[-1] - 1) if np.isfinite(s50[t].iloc[-1]) else np.nan
-        a_ = float(atr[t].iloc[-1])
-        stop_now = out["stop"] if np.isfinite(out["stop"]) else out["init_stop"]
-        acts, why = [], []
-        if float(l_.iloc[-1]) <= stop_now:
-            acts.append("stopped")
-            why.append(f"the last bar's low {float(l_.iloc[-1]):,.2f} traded through your stop {stop_now:,.2f}: check the fill")
-        late_ok = fail and days > fn and last >= out["entry"] + fr * R0     # missed the time stop, since recovered
-        if fail and not late_ok:
-            acts.append("cut")
-            why.append(f"under the entry at the close of session {fn} "
-                       f"({float(c_.iloc[e + fn - 1]):,.2f} vs {out['entry']:,.2f})"
-                       + (" and still under it" if days > fn else "") + ": the plan's time stop")
-        rest_live = trimmed or bool(rules.get("no_target"))     # no target: the exit rule runs on the whole trade
-        act_sell = "sell_rest" if trimmed else "sell_signal"
-        ma_lbl = "10-day EMA" if rules.get("sig") else SIM_RUNNER_SHORT.get(rules.get("runner", ""), "average")
-        if rest_live and ma is not None and under_n >= int(rules.get("ma_closes", 1)):
-            acts.append(act_sell)
-            why.append(f"{under_n} close{'s' if under_n != 1 else ''} in a row under the {ma_lbl} ({ma_now:,.2f})")
-        sig_now = int(sgp[t].iloc[-1]) if sgp is not None and t in sgp.columns else 0
-        if rest_live and sig_now:
-            sg_ = rules["sig"]
-            if act_sell not in acts:
-                acts.append(act_sell)
-            bits_ = []
-            if sig_now & 1:
-                bits_.append(f"a distribution day on the last bar (down {sg_['dist_drop']:g}%+ on {sg_['dist_vol']:g}x+ the 50-day volume)")
-            if sig_now & 2:
-                bits_.append(f"a climax: the close is {sg_['climax_ext']:g}%+ over the 50-day SMA")
-            why.append(" and ".join(bits_))
-        if reached and not trimmed:
-            acts.append("trim")
-            why.append(f"the high reached the {float(rules['tgt']):g}R target {trim_lvl:,.2f} on {pd.Timestamp(reach_dt):%b %d}: "
-                       f"sell {rules.get('frac_lbl', '1/3')}")
-        if stop_now < ps - 1e-9 * max(ps, 1.0):
-            acts.append("raise")
-            rr_ = (ps - out["entry"]) / R0
-            why.append(f"the plan's stop is {ps:,.2f} ({'breakeven' if abs(rr_) < 1e-9 else f'{rr_:+.2f}R'}); yours is {stop_now:,.2f}")
-        if np.isfinite(ext50) and ext50 >= POS_EXT50[0]:
-            acts.append("extended")
-            why.append(f"the high is {ext50:.0%} over the 50-day ({'climactic' if ext50 >= POS_EXT50[1] else 'first bearish signal'}"
-                       " in TraderLion's selling rules)")
-        if not acts:
-            acts, why = ["hold"], ["no rule fired"]
-        if late_ok:
-            why.append(f"it was under the entry at session {fn}, where the plan would have sold it; it has recovered since, "
-                       "so holding is a fresh decision (see section 2)")
-        if date_note:
-            why[0] = date_note + why[0]
-        out.update({"last": last, "days": days, "R0": R0, "risk_pct": R0 / out["entry"] * 100,
-                    "open_r": (last - out["entry"]) / R0, "mfe_r": (hi_s - out["entry"]) / R0,
-                    "mae_r": (lo_s - out["entry"]) / R0, "trim_lvl": trim_lvl if np.isfinite(trim_lvl) else np.nan, "reached": reached, "plan_stop": ps,
-                    "stop_now": stop_now, "ma_now": ma_now, "under_n": under_n, "ext50": ext50, "sig_now": sig_now,
-                    "vs_ma_atr": (last - ma_now) / a_ if np.isfinite(ma_now) and a_ > 0 else np.nan,
-                    "value": last * float(p["shares"]), "risk_now": max(0.0, last - stop_now) * float(p["shares"]),
-                    "pnl": (last - out["entry"]) * float(p["shares"]), "action": acts[0], "actions": acts,
-                    "why": "; ".join(why), "e_idx": e, "state_trimmed": bool(trimmed or reached)})
-        rows.append(out)
-    return pd.DataFrame(rows)
-
-
-def pos_window(T: Dict[str, Any], sel: np.ndarray, t0: np.ndarray, H: int, start_px: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Value per share held at row t0 after H more sessions, for the trades in `sel`: the trim share at its price if the
-    trim falls inside the window, the rest at its exit (if inside) or the close H sessions on. Returns the return on
-    start_px, the sessions until the window ends, and whether the window is complete in the data."""
-    C, n, f = T["C"], T["n"], T["frac"]
-    x, j, tr, tp, xp = T["x"][sel], T["j"][sel], T["t"][sel], T["tp"][sel], T["xp"][sel]
-    t1 = t0 + H
-    complete = (x <= t1) & ~((T["outcome"][sel] == 4) & (x == n - 1) & (t1 > n - 1)) | (t1 <= n - 1)
-    end_px = np.where(x <= t1, xp, C[np.clip(t1, 0, n - 1), j])
-    trim_in = (tr > t0) & (tr <= np.minimum(x, t1))
-    trim_before = (tr >= 0) & (tr <= t0)
-    v = np.where(trim_in, f * tp + (1 - f) * end_px, end_px)
-    v = np.where(trim_before, end_px, v)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        ret = v / start_px - 1
-    days = np.minimum(x, t1) - t0
-    return ret, days, complete & np.isfinite(ret)
-
-
-def pos_wstats(ret: np.ndarray, w: np.ndarray, B: int = 600, seed: int = 9) -> Dict[str, float]:
-    """Weighted mean, Bayesian-bootstrap 90% band, chance of a loss and the 10th/90th percentiles."""
-    if not len(ret) or w.sum() <= 0:
-        return {}
-    ws = w / w.sum()
-    o = np.argsort(ret)
-    cw = np.cumsum(ws[o])
-    q = lambda p_: float(ret[o][min(len(ret) - 1, np.searchsorted(cw, p_))])
-    D = np.random.default_rng(seed).dirichlet(np.ones(len(ret)), size=B) * w[None, :]
-    D /= D.sum(axis=1, keepdims=True)
-    mb = D @ ret
-    return {"er": float(ws @ ret), "lo": float(np.percentile(mb, 5)), "hi": float(np.percentile(mb, 95)),
-            "p_loss": float(ws @ (ret < 0)), "p10": q(0.10), "p50": q(0.50), "p90": q(0.90),
-            "ess": float(w.sum() ** 2 / (w ** 2).sum()), "n": int(len(ret))}
-
-
-def pos_continuation(T: Dict[str, Any], days: int, open_r: float, trimmed: bool, H: int, setup: str = "",
-                     min_match: int = POS_MIN_MATCH) -> Dict[str, Any]:
-    """What the ledger's trades in the same state went on to do over the next H sessions: alive at the close of
-    session `days`, trimmed or not by then, with an open R near `open_r` (tricube weights; the bandwidth widens until
-    there are min_match). The setup's own trades when it has enough, else its family's, else every setup's."""
-    e, x, j, tr, C = T["e"], T["x"], T["j"], T["t"], T["C"]
-    best = None
-    pools = []
-    if setup and setup in LG_SETUPS:
-        pools += [("this setup", T["setup"] == setup), (f"the {LG_SETUPS[setup][0]} family", T["family"] == LG_SETUPS[setup][0])]
-    pools.append(("every setup", np.ones(len(e), bool)))
-    d_try = [days] + [d_ for d_ in (int(days * 0.8), int(days * 0.6), int(days * 0.4)) if 1 <= d_ < days]
-    for lab_, mask in pools:
-        for d_ in d_try:
-            t0 = e + d_ - 1
-            alive = mask & (x > t0) & (t0 < T["n"] - 1)
-            st_tr = (tr >= 0) & (tr <= t0)
-            alive &= (st_tr == bool(trimmed))
-            sel = np.flatnonzero(alive)
-            if len(sel) < min_match:
-                continue
-            orr = (C[t0[sel], j[sel]] - T["entry"][sel]) / T["R"][sel]
-            dist = np.abs(orr - open_r)
-            ok_ = np.isfinite(dist)
-            sel, dist = sel[ok_], dist[ok_]
-            if len(sel) < min_match:
-                continue
-            bw = max(0.5, float(np.sort(dist)[min_match - 1]) * 1.05)
-            w = (1 - np.clip(dist / bw, 0, 1) ** 3) ** 3
-            keep = w > 0
-            sel, w = sel[keep], w[keep]
-            ret, dd, comp = pos_window(T, sel, e[sel] + d_ - 1, H, C[e[sel] + d_ - 1, j[sel]])
-            sel, w, ret, dd = sel[comp], w[comp], ret[comp], dd[comp]
-            if len(sel) < min_match // 2:
-                continue
-            st_ = pos_wstats(ret, w)
-            st_.update({"pool": lab_, "days_used": d_, "bw": bw, "days_med": float(np.median(dd)), "ret": ret, "w": w})
-            best = st_
-            break
-        if best is not None:
-            break
-    return best or {}
-
-
-def pos_new_trade(T: Dict[str, Any], setup: str, H: int, min_n: int = 60) -> Dict[str, Any]:
-    """A new trade's first H sessions: the return on the entry price of that setup's trades (its family's if too
-    few) over a window of H sessions from the entry, trim included."""
-    for lab_, mask in ((("this setup", T["setup"] == setup), (f"the {LG_SETUPS[setup][0]} family",
-                                                              T["family"] == LG_SETUPS[setup][0]))
-                       if setup in LG_SETUPS else ()) + (("every setup", np.ones(len(T["e"]), bool)),):
-        sel = np.flatnonzero(mask)
-        if len(sel) < min_n:
-            continue
-        ret, dd, comp = pos_window(T, sel, T["e"][sel] - 1, H, T["entry"][sel])
-        sel, ret, dd = sel[comp], ret[comp], dd[comp]
-        if len(sel) < min_n:
-            continue
-        st_ = pos_wstats(ret, np.ones(len(ret)))
-        st_.update({"pool": lab_, "days_med": float(np.median(dd)), "ret": ret, "w": np.ones(len(ret))})
-        return st_
-    return {}
-
-
-def pos_swaps(held: List[Tuple[str, Dict[str, Any]]], cands: List[Tuple[str, Dict[str, Any]]], cost_bp: float,
-              draws: int = 4000, seed: int = 13) -> pd.DataFrame:
-    """Every (position to sell, new name to buy) pair: the gain in expected return over the window after the round
-    trip of costs (selling one, buying the other), and the chance the new name does better than holding."""
-    rng = np.random.default_rng(seed)
-    rows = []
-    cost = 2 * float(cost_bp) / 1e4
-    smp = lambda s_: rng.choice(s_["ret"], size=draws, p=s_["w"] / s_["w"].sum())
-    hs = {t: smp(s_) for t, s_ in held if s_}
-    cs = {t: smp(s_) for t, s_ in cands if s_}
-    for t, s_ in held:
-        for c_, sc in cands:
-            if not s_ or not sc or c_ == t:
-                continue
-            rows.append({"sell": t, "buy": c_, "hold_er": s_["er"], "new_er": sc["er"],
-                         "gain": sc["er"] - s_["er"] - cost, "p_better": float((cs[c_] - hs[t] > cost).mean()),
-                         "new_p10": sc["p10"], "hold_p10": s_["p10"]})
-    return pd.DataFrame(rows).sort_values("gain", ascending=False).reset_index(drop=True) if rows else pd.DataFrame()
-
-
-def pos_examples(P: Dict[str, pd.DataFrame], k: int = 5) -> pd.DataFrame:
-    """Example positions for a first look (demo, or a Book with no names from this list): names that rose into the
-    last bar, entered 3 to 40 sessions ago at that day's open with a 1.5 ATR stop, one of them already trimmed."""
-    C, O = P["close"], P["open"]
-    atr = _mc_atr(P["high"], P["low"], C, 14)
-    n = len(C.index)
-    lags = [40, 22, 12, 6, 3][:k]
-    mom = (C.iloc[-1] / C.iloc[-23] - 1).dropna().sort_values(ascending=False)
-    picks = list(mom.index[: 3 * k: 3])[:k]
-    rows = []
-    for i, (t, lag) in enumerate(zip(picks, lags)):
-        e = n - lag
-        ent = float(O[t].iloc[e]) if np.isfinite(O[t].iloc[e]) else float(C[t].iloc[e - 1])
-        s0 = ent - 1.5 * float(atr[t].iloc[e - 1])
-        tr_ = i == 0
-        rows.append({"sleeve": "shares", "ticker": t, "shares": int(max(1, round(10000 / ent))), "entry": round(ent, 2),
-                     "stop": round(ent if tr_ else s0, 2), "opt_max_loss": None, "opt_dollar_delta": None,
-                     "note": "example", "entry_date": C.index[e].date().isoformat(), "init_stop": round(s0, 2),
-                     "trimmed": tr_, "setup": ""})
-    return pd.DataFrame(rows, columns=BOOK_COLS)
-
-LAB_PAGES = ("lab_pages.war_room", "lab_pages.brief", "lab_pages.positions", "lab_pages.grader", "lab_pages.book",
-             "lab_pages.thesis", "lab_pages.notes", "lab_pages.market.climate", "lab_pages.market.narratives",
-             "lab_pages.market.narrative_charts", "lab_pages.market.intermarket", "lab_pages.market.mandelbrot",
-             "lab_pages.market.price_action", "lab_pages.market.breadth", "lab_pages.market.vol_sentiment",
-             "lab_pages.market.cmt", "lab_pages.market.macro", "lab_pages.stocks.screener",
-             "lab_pages.stocks.player_card", "lab_pages.stocks.rs8", "lab_pages.stocks.vwap",
-             "lab_pages.stocks.rs_leaders", "lab_pages.stocks.group_leaders", "lab_pages.stocks.ipo_leaders",
-             "lab_pages.stocks.alphas", "lab_pages.stocks.alphas_by_trade", "lab_pages.stocks.calibration",
-             "lab_pages.stocks.setup_ledger", "lab_pages.stocks.expectancy", "lab_pages.stocks.simulation",
-             "lab_pages.stocks.trade_ranker", "lab_pages.stocks.orb", "lab_pages.stocks.pivots_30m",
-             "lab_pages.stocks.plinko", "lab_pages.stocks.scorecard", "lab_pages.stocks.learned_ranker",
-             "lab_pages.stocks.name_stack", "lab_pages.stocks.flows", "lab_pages.stocks.quality",
+LAB_PAGES = ("lab_pages.war_room", "lab_pages.brief", "lab_pages.grader", "lab_pages.thesis", "lab_pages.notes",
+             "lab_pages.market.climate", "lab_pages.market.narratives", "lab_pages.market.narrative_charts",
+             "lab_pages.market.intermarket", "lab_pages.market.mandelbrot", "lab_pages.market.price_action",
+             "lab_pages.market.breadth", "lab_pages.market.vol_sentiment", "lab_pages.market.cmt",
+             "lab_pages.stocks.screener", "lab_pages.stocks.player_card", "lab_pages.stocks.rs8",
+             "lab_pages.stocks.vwap", "lab_pages.stocks.rs_leaders", "lab_pages.stocks.group_leaders",
+             "lab_pages.stocks.ipo_leaders", "lab_pages.stocks.alphas", "lab_pages.stocks.orb",
+             "lab_pages.stocks.pivots_30m", "lab_pages.stocks.name_stack", "lab_pages.stocks.flows",
              "lab_pages.stocks.kelly_stocks", "lab_pages.options.vol_desk", "lab_pages.options.vrp_desk",
              "lab_pages.options.spreads", "lab_pages.options.market_odds", "lab_pages.options.strategy_lab",
              "lab_pages.options.dealer", "lab_pages.options.debit_screen", "lab_pages.options.strike_hit",
@@ -20318,9 +17193,7 @@ def main() -> None:
     load_pages()
     from lab_pages.war_room import render_command
     from lab_pages.brief import render_brief, render_brief_setups, render_luk
-    from lab_pages.positions import render_positions_safe
     from lab_pages.grader import render_grader
-    from lab_pages.book import render_book
     from lab_pages.thesis import render_thesis
     from lab_pages.notes import render_notes
     from lab_pages.market.climate import render_climate, render_credit
@@ -20332,7 +17205,6 @@ def main() -> None:
     from lab_pages.market.breadth import render_breadth
     from lab_pages.market.vol_sentiment import render_volsent
     from lab_pages.market.cmt import render_cmt
-    from lab_pages.market.macro import render_macro
     from lab_pages.stocks.screener import render_screener
     from lab_pages.stocks.player_card import render_pc
     from lab_pages.stocks.rs8 import render_rs8
@@ -20341,20 +17213,10 @@ def main() -> None:
     from lab_pages.stocks.group_leaders import render_group_leaders
     from lab_pages.stocks.ipo_leaders import render_ipos
     from lab_pages.stocks.alphas import render_alphas
-    from lab_pages.stocks.alphas_by_trade import render_am
-    from lab_pages.stocks.calibration import render_calibration, render_systests
-    from lab_pages.stocks.setup_ledger import render_ledger
-    from lab_pages.stocks.expectancy import render_expectancy
-    from lab_pages.stocks.simulation import render_simulation_safe
-    from lab_pages.stocks.trade_ranker import render_ranker
     from lab_pages.stocks.orb import render_orb
     from lab_pages.stocks.pivots_30m import render_pv
-    from lab_pages.stocks.plinko import render_pk
-    from lab_pages.stocks.scorecard import render_tc
-    from lab_pages.stocks.learned_ranker import render_ar
     from lab_pages.stocks.name_stack import render_stack
     from lab_pages.stocks.flows import render_flows
-    from lab_pages.stocks.quality import render_quality
     from lab_pages.stocks.kelly_stocks import render_kelly_stocks
     from lab_pages.options.vol_desk import render_voldesk
     from lab_pages.options.vrp_desk import render_vrp_desk
@@ -20371,16 +17233,15 @@ def main() -> None:
     cfg = sidebar()
     mast = st.empty()
     status = st.empty()
-    top = st.tabs(["War Room", "Brief", "Positions", "Market", "Stocks", "Options", "Grader", "Book", "Thesis", "Notes"])
+    top = st.tabs(["War Room", "Brief", "Market", "Stocks", "Options", "Grader", "Thesis", "Notes"])
+    with top[2]:
+        M = st.tabs(["Climate", "Narratives", "Narrative charts", "Intermarket", "Mandelbrot", "Price action",
+                     "Breadth", "Vol & sentiment", "CMT"])
     with top[3]:
-        M = st.tabs(["Climate", "Narratives", "Narrative charts", "Intermarket", "Mandelbrot", "Price action", "Breadth",
-                     "Vol & sentiment", "CMT", "Macro"])
+        S = lab_tabs(["Screener", "Player card", "RS 8-week", "VWAP", "RS leaders", "Group leaders", "IPO leaders",
+                      "Alphas", "Breakout model (ORB)", "30-min pivots", "Name stack", "Filings & flows",
+                      "Kelly: stock trades"])
     with top[4]:
-        S = lab_tabs(["Screener", "Player card", "RS 8-week", "VWAP", "RS leaders", "Group leaders", "IPO leaders", "Alphas", "Alphas by trade", "Calibration",
-                     "Setup ledger", "Expectancy & Kelly", "Simulation", "Trade ranker", "Breakout model (ORB)",
-                     "30-min pivots", "Process plinko", "Scorecard", "Learned ranker", "Name stack", "Filings & flows", "Quality",
-                     "Kelly: stock trades"])
-    with top[5]:
         O = lab_tabs(["Vol desk", "VRP desk (American)", "Bull spreads", "Bear spreads", "Market odds", "Strategy lab",
                      "Dealer positioning", "Debit screen", "Strike / hit", "Flow tape", "Kelly: spreads"])
     stamp = (date.today().isoformat(), session_phase())
@@ -20423,15 +17284,12 @@ def main() -> None:
             ilm = memo(("ilm",) + base + ((term_info or {}).get("term"),), lambda: ilmanen_page(closes, clim))
         except Exception as e:
             st.session_state["ilm_err"] = f"{type(e).__name__}: {e}"
-    ctx = dict(clim or {})                         # what the ledger and the ranker see about the market
     if ilm is not None:
-        ctx["ilm"] = ilm["g"]
         r_ = ilm["row"]
         st.session_state["ilm_last"] = {"tape": str(r_.get("style_tape") or ""), "sig": str(r_.get("ilm_sig") or ""),
                                         "confirm": str(r_.get("ilm_confirm") or ""), "qmj": str(r_.get("cl_qmj") or ""),
                                         "chip": ilm["chip"]}
     if nar is not None:
-        ctx["nar"] = nar["f"]
         r_ = nar["row"]
         st.session_state["nar_last"] = {"tag": str(r_.get("nar_tag") or "MIXED"), "curve": str(r_.get("curve_regime") or ""),
                                         "roro": _n(r_.get("roro_20"), 0.0), "unwind": _n(r_.get("carry_unwind")) == 1,
@@ -20440,10 +17298,8 @@ def main() -> None:
     if not closes.empty and "SPY" in closes.columns:
         try:
             imk = memo(("imk",) + base + (nar is not None,), lambda: imk_page(closes, nar["f"] if nar is not None else None))
-            ctx["imk"] = imk["f"]
         except Exception as e:
             imk_err = f"{type(e).__name__}: {e}"
-    ctx = ctx or None
     with M[0]:
         render_climate(clim, clim_err, term_info, ilm, fred_bundle(cfg))
         if not closes.empty and "SPY" in closes.columns:
@@ -20480,6 +17336,13 @@ def main() -> None:
     if len(bars) >= 10:
         ab = memo(("alpha",) + ufp + (cfg["price_neutral"], cfg["min_group"]),
                   lambda: alpha_block(bars, groups, cfg["price_neutral"], cfg["min_group"]))
+    if st.session_state.pop("calib_req", False) and ab is not None:     # the sidebar's Run calibration button
+        with st.spinner("Calibrating the composite"):
+            st.session_state["calib"] = {"settings": (5, 260, "next_open", 0.03),
+                                         "res": calibrate(ab["composite"], ab["P"], 5, 260, "next_open", 0.03)}
+    cal_ = (st.session_state.get("calib") or {}).get("res") or {}
+    cfg["kelly"]["cal_note"].caption(f"Calibrated {cal_['meta']['score_start']} to {cal_['meta']['score_end']}."
+                                     if cal_.get("meta") else "Not calibrated in this session.")
     stack, frames = memo(("stack",) + ufp + (cfg["vol_gate"], cfg["px_min"], cfg["px_max"], cfg["mcap_min"],
                                              tuple(sorted(cfg["refuse"]))),
                          lambda: build_name_stack(uni, bars, bench_bars, cfg["refuse"], cfg["px_min"], cfg["px_max"],
@@ -20507,8 +17370,6 @@ def main() -> None:
         render_volsent(cfg, bench_bars, hvs)
     with M[8]:
         render_cmt(cfg, bench_bars)
-    with M[9]:
-        render_macro(cfg)
     fm = vc = None
     if ab is not None:
         fm = memo(("factors",) + ufp, lambda: factor_metrics(ab["P"], closes))
@@ -20552,38 +17413,6 @@ def main() -> None:
     if "Alphas" in S:
         with S["Alphas"]:                                         # a fragment: the page's own controls rerun only this page
             (st.fragment(render_alphas) if hasattr(st, "fragment") else render_alphas)(ab, cfg, ginfo, src_counts, cfg["refuse"])
-    if "Alphas by trade" in S:
-        with S["Alphas by trade"]:                                         # a fragment: its button reruns only this page
-            try:
-                (st.fragment(render_am) if hasattr(st, "fragment") else render_am)(cfg, ab, bars)
-            except Exception as e:
-                warnbox(f"Alphas by trade: {type(e).__name__}: {e}")
-    if "Calibration" in S:
-        with S["Calibration"]:
-            render_calibration(ab)
-            if ab is not None:
-                render_systests(ab, int(st.session_state.get("cal_h", 5)), int(st.session_state.get("cal_w", 260)))
-    if "Setup ledger" in S:
-        with S["Setup ledger"]:
-            try:
-                render_ledger(cfg, ab, bench_bars, ctx, bars)
-            except Exception as e:
-                warnbox(f"Setup ledger: {type(e).__name__}: {e}")
-    if "Expectancy & Kelly" in S:
-        with S["Expectancy & Kelly"]:
-            try:
-                render_expectancy(cfg, ab, bench_bars, ctx, bars)
-            except Exception as e:
-                warnbox(f"Expectancy & Kelly: {type(e).__name__}: {e}")
-    if "Simulation" in S:
-        with S["Simulation"]:                                         # a fragment: its controls rerun only this page
-            (st.fragment(render_simulation_safe) if hasattr(st, "fragment") else render_simulation_safe)(cfg, ab, bench_bars, ctx, bars)
-    if "Trade ranker" in S:
-        with S["Trade ranker"]:
-            try:
-                render_ranker(cfg, ab, bench_bars, ctx, bars, uni)
-            except Exception as e:
-                warnbox(f"Trade ranker: {type(e).__name__}: {e}")
     if "Breakout model (ORB)" in S:
         with S["Breakout model (ORB)"]:                                        # fragments: their buttons rerun only the page
             try:
@@ -20596,33 +17425,12 @@ def main() -> None:
                 (st.fragment(render_pv) if hasattr(st, "fragment") else render_pv)(cfg, ab, bars)
             except Exception as e:
                 warnbox(f"30-min pivots: {type(e).__name__}: {e}")
-    if "Process plinko" in S:
-        with S["Process plinko"]:                                        # a fragment: its buttons rerun only the page
-            try:
-                (st.fragment(render_pk) if hasattr(st, "fragment") else render_pk)(cfg, ab, bars)
-            except Exception as e:
-                warnbox(f"Process plinko: {type(e).__name__}: {e}")
-    if "Scorecard" in S:
-        with S["Scorecard"]:                                        # a fragment: its buttons rerun only the page
-            try:
-                (st.fragment(render_tc) if hasattr(st, "fragment") else render_tc)(cfg, ab, bars)
-            except Exception as e:
-                warnbox(f"Scorecard: {type(e).__name__}: {e}")
-    if "Learned ranker" in S:
-        with S["Learned ranker"]:
-            try:
-                (st.fragment(render_ar) if hasattr(st, "fragment") else render_ar)(cfg, ab, bars, uni)
-            except Exception as e:
-                warnbox(f"Learned ranker: {type(e).__name__}: {e}")
     if "Name stack" in S:
         with S["Name stack"]:
             render_stack(stack, frames, bars)
     if "Filings & flows" in S:
         with S["Filings & flows"]:
             render_flows(cfg, uni, ab, bars)
-    if "Quality" in S:
-        with S["Quality"]:
-            render_quality(cfg, uni)
     if "Kelly: stock trades" in S:
         with S["Kelly: stock trades"]:
             render_kelly_stocks(cfg, ab, bars, bench_bars, frames, clim, mand, hvs)
@@ -20671,16 +17479,14 @@ def main() -> None:
     if "Kelly: spreads" in O:
         with O["Kelly: spreads"]:
             render_kelly_options(cfg, ab, bars, bench_bars, frames, clim, mand, hvs)
-    with top[6]:
+    with top[5]:
         try:
             render_grader(cfg, uni, bars, bench_bars, hvs, clim)
         except Exception as e:
             warnbox(f"Grader: {type(e).__name__}: {e}")
-    with top[7]:
-        render_book(cfg, ab, bars, clim, mand, fm)
-    with top[8]:
+    with top[6]:
         render_thesis(cfg, ab, bars, bench_bars, stack, hits, frames, fm, clim, mand)
-    with top[9]:
+    with top[7]:
         render_notes(src_counts, bench_src, [t for t, s in src.items() if s == "miss"])
     with top[1]:
         BT = st.tabs(["Today's brief", "Setups: today & this week", "Pre-market scanner (Luk)"])
@@ -20701,8 +17507,6 @@ def main() -> None:
                 (st.fragment(render_luk) if hasattr(st, "fragment") else render_luk)(cfg, uni, ab, bars, bench_bars)
             except Exception as e:
                 warnbox(f"Pre-market scanner: {type(e).__name__}: {e}")
-    with top[2]:                                       # after the Brief, so its list is fresh; a fragment: its controls rerun only it
-        (st.fragment(render_positions_safe) if hasattr(st, "fragment") else render_positions_safe)(cfg, ab, bench_bars, ctx, bars)
     with top[0]:
         render_command(cfg, clim, mand, ab, stack, hits, cfg["refuse"], bars, bench_bars, imk)
 

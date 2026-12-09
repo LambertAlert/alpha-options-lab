@@ -102,21 +102,12 @@ fc = L.imk_frame(pd.DataFrame({"SPY": crash}))
 check("then eight 4% down days: UNWINDING", fc["imk_flow"].iloc[-1] == "UNWINDING", (fc["imk_cta"].iloc[-1], fc["imk_vc"].iloc[-1]))
 
 print("Your setups and the ledger")
-ev = pd.DataFrame({"setup": ["zg:vol"] * 40 + ["tl:full"] * 40 + ["pb:rsi2"] * 20, "status": 0,
-                   "date": np.r_[np.tile(idx[-200:-180], 2), np.tile(idx[-50:-30], 2), idx[-100:-80]],
-                   "r": np.r_[np.full(40, 1.0), np.full(40, -0.5), np.full(20, 9.0)]})
-fx = pd.DataFrame({"imk_confirm": np.where(np.arange(n) < n - 120, "CONFIRMED", "NARROW")}, index=idx)
-T = L.imk_setups(ev, fx).set_index(["read", "state"])
-check("only breakout-type trades are read (the Pullback trades are left out)", T.loc[("All breakout-type trades", "all"), "trades"] == 80)
-check("read by the state on the signal day", abs(T.loc[("Index confirmation", "CONFIRMED"), "er"] - 1.0) < 1e-12
-      and abs(T.loc[("Index confirmation", "NARROW"), "er"] + 0.5) < 1e-12)
 ctx = L.lg_spy_context(None, {"imk": fq}, idx[-10:])
 check("the ledger's context carries the reads on each date", (ctx["imk_quad_tape"] == "CONFIRMS").all() and np.isfinite(ctx["imk_cta"]).all() is not None
       and all(c_ in ctx for c_ in L.IMK_LEDGER_CAT + L.IMK_LEDGER_NUM))
 evs = pd.DataFrame({"imk_flow": ["STACKED", "", "LIGHT"]})
 sc = L.lg_split_col(evs, "imk_flow")
-check("each read is a ledger split", all(k in L.LG_SPLITS for k in ("imk_confirm", "imk_dow", "imk_flow", "imk_quad_tape", "imk_def"))
-      and sc.tolist() == ["STACKED", "n/a", "LIGHT"], sc.tolist())
+check("the flow read splits ledger trades", sc.tolist() == ["STACKED", "n/a", "LIGHT"], sc.tolist())
 
 print("The page")
 need = sorted({t for _, t, _ in L.IMK_ASSETS} | {t for _, t in L.IMK_SECTORS} | {"DIA", "IYT", "RSP"})

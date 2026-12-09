@@ -1,6 +1,6 @@
 # Alpha & Options Lab
 
-A single-file Streamlit research lab for swing trading. It finds momentum names, tests every setup it uses on your own
+A Streamlit research lab for swing trading. It finds momentum names, tests every setup it uses on your own
 list, and turns tonight's signals into plans in shares, options or leveraged funds. A companion app, the Playbook,
 trades only what has passed the lab's tests and keeps score against it. Part of the Pivot Scanner War Room.
 
@@ -44,7 +44,7 @@ Environment variables can relocate them: `LAB_TRADE_LOG`, `LAB_PV_CACHE`, `LAB_O
 
    ```toml
    MASSIVE_API_KEY = "your key"
-   FRED_API_KEY = "your key"        # optional: Market > Macro
+   FRED_API_KEY = "your key"        # optional: FRED readings on Market > Climate
    LAB_CLOUD = "1"                  # the hosted layout (below)
    ```
 
@@ -53,20 +53,17 @@ Environment variables can relocate them: `LAB_TRADE_LOG`, `LAB_PV_CACHE`, `LAB_O
    private app at a time.
 
 How the hosted app differs:
-- It installs `requirements.txt`, which leaves out torch and lightgbm. The Breakout model and Learned ranker fall
-  back to scikit-learn.
-- `LAB_CLOUD = "1"` leaves out the tabs that build or need the ledgers, and the trade log:
-  - Stocks: Setup ledger, Expectancy & Kelly, Simulation, Trade ranker, Process plinko, Scorecard, Alphas by trade.
-  - Options: Bull and Bear spreads.
-
-  The disk is wiped on every restart, and building ledgers takes minutes and a lot of memory.
+- It installs `requirements.txt`, which leaves out torch and lightgbm. The Breakout model falls back to scikit-learn.
+- `LAB_CLOUD = "1"` leaves out Options > Bull and Bear spreads, which build ledgers. The disk is wiped on every
+  restart, and building ledgers takes minutes and a lot of memory.
 - Keys stored in Secrets are never put into a sidebar box. A box's value is sent to the browser; the box is only
   there to override the stored key.
 - The app sleeps after 12 hours without a visit; the next visit wakes it.
 
 ## What's in it
 
-- **Command / Brief:** the morning read.
+- **War Room / Brief:** the morning read. War Room is the hub: market gate, names in play, the seat (anchored
+  VWAP and 30-minute pivots) and the plan.
   - Movers and gaps against yesterday's range.
   - Brief > Setups: six scans written up as cards with a plan each: MACD, TraderLion LaunchPads, RS leaders, the
     8-week pocket, anchored VWAP and EP 9M.
@@ -80,7 +77,6 @@ How the hosted app differs:
   - Breadth.
   - Vol & sentiment.
   - CMT.
-  - Macro.
 - **Stocks:**
   - Screener.
   - **Player card**: one stock's baseball card.
@@ -91,24 +87,12 @@ How the hosted app differs:
     - Season lines and splits.
   - RS 8-week.
   - **VWAP**: Shannon's anchored VWAPs, with the reclaim, pullback and pinch setups.
-  - **Leveraged**: daily 2x/3x and inverse funds per name and per sector, the plan in the fund, variance drag and a
-    tracking check.
   - RS leaders, Group leaders, IPO leaders.
-  - Alphas (the 101 formulaic alphas) and Alphas by trade.
-  - Calibration.
-  - **Setup ledger**: every long setup family traded on your list's history, scored by date with Newey-West t,
-    BH q-values, a holdout and splits.
-  - Expectancy & Kelly.
-  - Simulation.
-  - Trade ranker.
+  - Alphas (the 101 formulaic alphas).
   - Breakout model (ORB).
   - 30-min pivots.
-  - Process plinko.
-  - Scorecard.
-  - Learned ranker.
   - Name stack.
   - Filings & flows.
-  - Quality.
   - Kelly for stock trades.
 - **Options:**
   - Vol desk.
@@ -121,10 +105,26 @@ How the hosted app differs:
   - Strike / hit.
   - Flow tape.
   - Kelly for spreads.
-- **Positions, Grader, Book, Thesis, Notes:** what you hold, graded and logged.
+- **Grader, Thesis, Notes:** one option trade graded and logged, a thesis card per trade, and the data notes.
+
+The **Setup ledger** (every long setup family traded on your list's history, scored by date with Newey-West t,
+BH q-values and a holdout) has no tab: `python playbook.py nightly` builds it into `data/`, and the Brief, the
+Screener and the Playbook read it.
 
 Each tab has a "How it works" expander with its rules and sources. `docs/` holds the design notes, one per feature,
 starting with `alpha-options-lab-handoff.md`.
+
+## Code layout
+
+- `alpha_options_lab.py`: the entry point and the engine. Data loading, the setup and alpha engines, the ledgers,
+  the shared helpers, the sidebar and `main()`, which lays out the tabs. The tests and `playbook.py` import it as `L`.
+- `lab_pages/`: one module per tab, holding that tab's `render_*` page and the helpers only it uses. Top-level tabs
+  sit in `lab_pages/` (`war_room.py`, `brief.py`, `grader.py`, ...); Market, Stocks and Options sub-tabs sit in
+  `lab_pages/market/`, `lab_pages/stocks/` and `lab_pages/options/` (Bull and Bear spreads share `options/spreads.py`).
+
+A tab module imports what it needs from `alpha_options_lab`. Anything used by more than one tab, by the tests or by
+the Playbook stays in `alpha_options_lab.py`: the tests replace functions on `L` (`L.http_json = fake`), and that only
+reaches code that reads the name from `alpha_options_lab` itself.
 
 ## Tests
 

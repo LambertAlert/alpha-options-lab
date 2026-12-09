@@ -1,6 +1,6 @@
 # Streamlit Community Cloud (the hosted dashboard). Same pins as requirements-lab.txt, without the optional heavy
-# packages: torch (the Breakout model's and the Learned ranker's networks) and lightgbm. Those two tabs fall back to
-# scikit-learn models. Locally, install requirements-lab.txt instead.
+# packages: torch (the Breakout model's network) and lightgbm. That tab falls back to scikit-learn models. Locally,
+# install requirements-lab.txt instead.
 pandas==3.0.5
 numpy==2.5.3
 streamlit==1.66.1

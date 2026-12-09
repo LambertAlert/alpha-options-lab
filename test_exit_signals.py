@@ -168,26 +168,6 @@ same = all(np.array_equal(np.nan_to_num(a0[k], nan=-9), np.nan_to_num(a1[k], nan
 check("an all-zero signal panel gives identical trades (80 random events)", same)
 check("no outcome 6 without signals", not (a0["outcome"] == 6).any())
 
-print("Positions read the signals")
-cP = 100 * 1.01 ** np.arange(80)
-vP = np.full(80, 1e6)
-cP[-1] = cP[-2] * 0.95
-vP[-1] = 3e6
-PP = panels(cP, vP)
-pos = pd.DataFrame([{"ticker": "X", "shares": 100, "entry": cP[60], "stop": cP[60] * 0.95, "init_stop": cP[60] * 0.95,
-                     "entry_date": PP["close"].index[61], "trimmed": False, "setup": ""}])
-ps0 = L.pos_status(PP, pos, rules_for(0.0, climax_ext=1000.0)).iloc[0]
-check("no target: a distribution day on the last bar says SELL (exit signal)", "sell_signal" in ps0["actions"], ps0["why"])
-check("...and says why", "distribution day" in ps0["why"])
-ps1 = L.pos_status(PP, pos.assign(trimmed=True), rules_for(2.0, climax_ext=1000.0)).iloc[0]
-check("trimmed, trim + signals: SELL THE REST", "sell_rest" in ps1["actions"], ps1["actions"])
-ps2 = L.pos_status(PP, pos, rules_for(8.0, climax_ext=1000.0)).iloc[0]
-check("not yet trimmed, trim + signals: the signal isn't live yet", "sell_signal" not in ps2["actions"]
-      and "sell_rest" not in ps2["actions"], ps2["actions"])
-ps3 = L.pos_status(PP, pos.assign(trimmed=True), rules_for(2.0, "ema21")).iloc[0]
-check("the 21-day EMA plan ignores the distribution day", "sell_rest" not in ps3["actions"], ps3["actions"])
-check("no target: no trim level shown", np.isnan(ps0["trim_lvl"]))
-
 print("The plan in words")
 check("your default plan's tag is unchanged (setups frozen under it aren't flagged)",
       PB.pb_plan_tag(PB.PB_PLAN_DEFAULT) == "trim 1/3 at 2R, stop to breakeven, the rest out on the 21-day EMA, cut by session 5 if under breakeven",

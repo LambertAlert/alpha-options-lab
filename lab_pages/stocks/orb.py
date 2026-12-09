@@ -189,8 +189,7 @@ def ob_render_alpha_section(res: Dict[str, Any], rows: pd.DataFrame, h_sel: str)
                 "top": st.column_config.TextColumn("its strongest input (trees)"),
                 "high_means": st.column_config.TextColumn("high means"), "low_means": st.column_config.TextColumn("low means")})
             note("By category: each category's alphas (the selected and reference ones) plus its category score, their "
-                 "AUC losses added up. A category the models lean on for these gap-up breaks shows here first; Stocks > "
-                 "Alphas by trade reads the same categories for every other kind of trade (shorts, pullbacks, rebounds).")
+                 "AUC losses added up. A category the models lean on for these gap-up breaks shows here first.")
     ev_, ld_ = ob_pca_describe(rows)
     if len(ld_):
         fits = res.get("fits")

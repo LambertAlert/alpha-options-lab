@@ -130,28 +130,6 @@ evc = pd.DataFrame({"date": pd.to_datetime(["2026-10-26", "2026-10-20", "2026-11
 tom = L.lg_split_col(evc, "tom").tolist()
 check("turn of the month: entries in the last 4 or first 3 sessions", tom == ["turn of the month", "rest of the month",
                                                                              "turn of the month", "rest of the month"], tom)
-check("the splits are on the scoreboard's list", all(k in L.LG_SPLITS for k in ("tom", "opex", "weekday")))
-
-print("Close vs next open on a planted overnight drift")
-n2 = 120
-ix2 = pd.bdate_range("2025-01-02", periods=n2)
-op, clo = np.zeros(n2), np.zeros(n2)
-p_ = 50.0
-for t in range(n2):
-    op[t] = p_ * 1.01                                       # every session opens 1% over the prior close...
-    clo[t] = op[t] * 0.999                                  # ...and gives a little back during the day
-    p_ = clo[t]
-Pg = {"open": pd.DataFrame({"G": op}, index=ix2), "close": pd.DataFrame({"G": clo}, index=ix2),
-      "high": pd.DataFrame({"G": op * 1.002}, index=ix2), "low": pd.DataFrame({"G": clo * 0.998}, index=ix2),
-      "volume": pd.DataFrame({"G": 1e6}, index=ix2)}
-evg = pd.DataFrame({"setup": "pb:rsi2", "ticker": "G", "date": ix2[20:100:5], "status": 0, "plan_risk_atr": 1.5,
-                    "atr_pct": 1.2, "cost_bp": 0.0})
-prm_g = {**PB.pb_ledger_prm({}), "horizon": 5, "exit_mode": "target", "tl_mode": "all", "tl": 5}
-res = L.lg_entry_timing(Pg, evg, prm_g)
-T = res["table"].set_index("setup_id")
-check("the close entry keeps the overnight gap: E[R] at the close beats the next open",
-      T.at["pb:rsi2", "er_close"] > T.at["pb:rsi2", "er_open"] and T.at["pb:rsi2", "diff"] > 0, T)
-check("the overnight gap in R is positive (opens over the signal close)", T.at["pb:rsi2", "gap_r"] > 0)
 
 print("RS 8-week: extension in ATRs and the short-term stretch")
 cfg = PB.pb_cfg("demo")
