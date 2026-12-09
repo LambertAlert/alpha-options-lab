@@ -1,0 +1,1 @@
+"""Stocks' sub-tabs."""
