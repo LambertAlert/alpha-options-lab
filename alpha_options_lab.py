@@ -30,9 +30,6 @@ One file, one Streamlit dashboard. Replaces:
                                       percentile bars against your list; the persistence block (AR(1) of returns,
                                       snap-back half-life, VR(5), Hurst, what followed its own 2-sigma stretches) to
                                       pair with the mean-reversion alphas; season lines; splits; its ledger record
-    Leveraged funds                -> Stocks > Leveraged: daily 2x/3x and inverse ETFs/ETNs parsed from fund names
-                                      (Massive refresh, a built-in list, or a CSV); the fund per name and per sector,
-                                      the plan in the fund, variance drag, a tracking check; a line on Brief cards
     Anchored VWAP                  -> Stocks > VWAP: Shannon's anchored VWAPs from the 52-week high, the 63-day low
                                       and the last gap-up day; state, breadth, chart, the reclaim / pullback / pinch
                                       setups (Setup ledger family VWAP, Brief > Setups scan, Screener filters) and
@@ -136,13 +133,16 @@ API key: MASSIVE_API_KEY (or POLYGON_API_KEY) from the environment, from
 Yahoo daily bars (no VWAP, no options). "Demo" generates synthetic data so every
 tab can be exercised offline.
 
-Universe: upload a CSV in the sidebar, or drop Tickers.csv / sector_themes.csv /
-watchlist_input.csv next to this file. Symbol column is auto-detected; Industry,
-Theme, Name, Last and Market_Cap are used when present.
+Universe (Massive primary): daily rebuild writes data/universe.parquet from a
+Massive whole-market snapshot + Luk-ish US common-stock filters, and includes all
+leveraged ETFs Massive lists. Sidebar Rebuild Universe forces a refresh; auto-rebuild
+runs when the file is missing or from a prior session day. A 30-min Refresh bars button
+refetches daily bars/flow for that list only (does not re-filter). Optional CSV overlay
+adds watchlist/highlight names. Yahoo/demo still use CSV / built-in demo list.
 
 Environment overrides (handy for Streamlit Cloud / CI):
     LAB_SOURCE=massive|yahoo|demo     default source
-    LAB_UNIVERSE=path/to/file.csv     default universe file
+    LAB_UNIVERSE=path/to/file.csv     optional CSV overlay / Yahoo fallback
     WARROOM_DATA=path/to/data         pivot-scanner data/ folder for the Grader's regime and War Room fields
                                       (default: data/ next to this file)
 """
@@ -7334,6 +7334,16 @@ def lk_render_fade(uni: pd.DataFrame, P: Dict[str, pd.DataFrame], Lv: Optional[p
     show["mcap_b"] = show["mcap"] / 1e9
     show["pxvol_m"] = show["pxvol"] / 1e6
     show = show.reset_index().rename(columns={"index": "ticker"})
+    # War Room hub reads Fade tops without re-running the scanner
+    luk_rows = []
+    for _, rr in show.head(25).iterrows():
+        luk_rows.append({"ticker": str(rr.get("ticker") or ""), "move": _n(rr.get("bounce_atr"), np.nan),
+                         "ep_gap": str(rr.get("status") or ""), "on_list": bool(rr.get("on_list", False)),
+                         "status": str(rr.get("status") or ""), "last": _n(rr.get("last", rr.get("close")), np.nan),
+                         "kind": "fade", "trigger": _n(rr.get("trigger"), np.nan), "stop": _n(rr.get("stop"), np.nan),
+                         "risk": _n(rr.get("risk"), np.nan)})
+    st.session_state["wr_luk_top"] = {"asof": str(today), "kind": "fade", "mode": mode, "rows": luk_rows,
+                                     "saved": time.time()}
     P_ = st.column_config.NumberColumn
     cols = [c_ for c_ in ("ticker", "status", "signal_day", "close", "last", "triggered", "trigger", "stop", "risk", "in_range", "vs21",
                           "vs50", "spread_atr", "bounce_atr", "bounce_vol", "adr20", "pxvol_m", "mcap_b", "industry",
@@ -7558,6 +7568,16 @@ def render_luk(cfg, uni: pd.DataFrame, ab, bars: Dict[str, pd.DataFrame], bench_
                     "industry", "on_list", "cap_src"]
             cfg_ = {**common, "chg": P_("chg", format="percent"), "chg_open": P_("chg from open", format="percent")}
         cols = [c_ for c_ in cols if c_ in show]
+        # War Room hub reads Premarket tops without re-running the scanner
+        if kind == "premarket" and len(show):
+            luk_rows = []
+            for _, rr in show.head(25).iterrows():
+                luk_rows.append({"ticker": str(rr.get("ticker") or rr.name), "move": _n(rr.get("move"), np.nan),
+                                 "ep_gap": str(rr.get("ep_gap") or ""), "on_list": bool(rr.get("on_list", False)),
+                                 "status": str(rr.get("status") or ""), "last": _n(rr.get("last", rr.get("next_open")), np.nan),
+                                 "kind": "premarket"})
+            st.session_state["wr_luk_top"] = {"asof": str(today), "kind": kind, "mode": mode, "rows": luk_rows,
+                                             "saved": time.time()}
         show_df(show[cols], height=min(720, 40 + 35 * len(show)), column_config=cfg_)
         if kind == "potent" and show["industry"].astype(str).str.len().gt(0).any():
             ind = show[show["industry"].astype(str) != ""].groupby("industry").agg(names=("ticker", "count"),
@@ -8476,14 +8496,6 @@ def su_plan(row: pd.Series, mc: Dict[str, Any], risk_pct: float, bankroll: float
              f"Size: {BRIEF_SIZE.get(mc.get('risk', 'Medium'), '')} (the tape is {mc.get('cond', '')}): {budget:.2g}% of the account "
              f"at risk, about {pos:.0%} of the account in the position" + (f", {shares:,} shares on {bankroll:,.0f}" if shares else "") + ".",
              f"First target 2R at {trig + 2 * (trig - stop):,.2f}, then trail (3 ATR under the high)."]
-    try:
-        lp_ = lev_prefs()
-        if lp_.get("lev_prefer"):
-            ll_ = lev_line(str(row.get("ticker", "")), trig, stop, bankroll * budget / 100 if bankroll > 0 else 0.0, adr, lp_)
-            if ll_:
-                lines.append(ll_)
-    except Exception:
-        pass
     if row.get("status") == "week" and np.isfinite(_n(row.get("to_trig"), np.nan)):
         lines.append(f"Not triggered: the last price is {row['to_trig']:.1f}% under the trigger. Set the order; no fill, no trade.")
     elif row.get("status") == "trig":
@@ -9285,18 +9297,306 @@ def _session_days(n: int, end: date) -> List[date]:
     return sorted(days)
 
 
-def common_stock_set(key: str) -> set:
-    """Active US common stocks (type CS) from /v3/reference/tickers; cached a week."""
+def common_stock_reference(key: str) -> pd.DataFrame:
+    """Active US common stocks (type CS) from /v3/reference/tickers with name/mcap; cached a week."""
     path = CACHE_DIR / "cs_tickers.json"
-    cached = disk_json(path, {})
-    if cached.get("date") and (date.today() - date.fromisoformat(cached["date"])).days < 7 and cached.get("tickers"):
-        return set(cached["tickers"])
+    cached = disk_json(path, {}) or {}
+    if (cached.get("date") and (date.today() - date.fromisoformat(cached["date"])).days < 7
+            and (cached.get("rows") or cached.get("tickers"))):
+        if cached.get("rows"):
+            return pd.DataFrame(cached["rows"])
+        return pd.DataFrame({"ticker": cached["tickers"], "name": cached["tickers"], "market_cap": np.nan})
     rows = massive_get_all("/v3/reference/tickers", {"market": "stocks", "type": "CS", "active": "true", "limit": 1000},
                            key, max_pages=20)
-    tks = sorted({r.get("ticker") for r in rows if r.get("ticker")})
-    if tks:
-        atomic_write_json(path, {"date": date.today().isoformat(), "tickers": tks})
-    return set(tks)
+    keep = []
+    for r in rows:
+        t = str(r.get("ticker") or "").upper()
+        if not re.fullmatch(r"[A-Z]{1,5}", t or ""):
+            continue
+        keep.append({"ticker": t, "name": str(r.get("name") or t),
+                     "market_cap": r.get("market_cap")})
+    if keep:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(path, {"date": date.today().isoformat(),
+                                 "tickers": sorted({x["ticker"] for x in keep}),
+                                 "rows": keep})
+    return pd.DataFrame(keep) if keep else pd.DataFrame(columns=["ticker", "name", "market_cap"])
+
+
+def common_stock_set(key: str) -> set:
+    """Active US common-stock tickers (type CS); thin wrapper over common_stock_reference."""
+    ref = common_stock_reference(key)
+    return set(ref["ticker"]) if len(ref) and "ticker" in ref.columns else set()
+
+
+# ---- Massive daily universe (parquet) + leveraged ETFs -------------------------
+# Spec (Nov 12): daily Massive rebuild → data/universe.parquet; 30-min refresh = bars
+# for that list only; US common stock with Luk-ish filters; include all leveraged ETFs.
+UNI_FILE = HERE / "data" / "universe.parquet"
+UNI_FILE_FALLBACK = HERE / "data" / "universe.csv.gz"
+UNI_DEFAULTS = {                       # Luk Premarket spirit, loosened for membership (not the gap screener)
+    "px_min": 5.0,                     # $ price floor
+    "adv_shares": 200_000.0,           # 20-session average volume (shares); Luk Premarket uses 500K
+    "adv_dollar_m": 5.0,               # 20-session average dollar volume ($M); Luk Premarket pxvol is $50M/day
+    "adr_min": 2.0,                    # 20-session ADR% (mean high/low - 1); Luk vol1w default 3.5%
+    "mcap_min_m": 100.0,               # $M when market_cap is known; unknowns kept if ADV/ADR/price pass
+    "lookback": 40,                    # grouped sessions for ADV/ADR
+    "include_lev_etf": True,
+}
+# Name/description patterns for leveraged & inverse daily ETFs/ETNs Massive lists as type ETF/ETN.
+LEV_ETF_NAME_RE = re.compile(
+    r"(ultra\s*pro|ultrapro|ultra\s*short|ultrashort|direxion\s+daily|proshares\s+ultra|"
+    r"proshares\s+short|2[\s\-]?x\b|3[\s\-]?x\b|-2x\b|-3x\b|leveraged|inverse\s+(?:daily|2|3)|"
+    r"bull\s+[23]x|bear\s+[23]x|daily\s+(?:bull|bear|target)|target\s+[23]x)",
+    re.I,
+)
+
+
+def uni_filter_params(ss=None) -> Dict[str, Any]:
+    """Sidebar / session overrides over UNI_DEFAULTS."""
+    ss = ss if ss is not None else st.session_state
+    out = dict(UNI_DEFAULTS)
+    for k, d in UNI_DEFAULTS.items():
+        sk = f"uni_f_{k}"
+        if sk in ss:
+            out[k] = ss[sk]
+        elif k in ss:
+            out[k] = ss[k]
+    return out
+
+
+def leveraged_etf_reference(key: str) -> pd.DataFrame:
+    """Active ETF + ETN rows from /v3/reference/tickers whose name looks leveraged/inverse daily.
+    Detection: Massive `type` in {ETF, ETN} plus LEV_ETF_NAME_RE on name (and ticker as fallback).
+    Cached one day in data/cache/lev_etfs.json."""
+    path = CACHE_DIR / "lev_etfs.json"
+    cached = disk_json(path, {}) or {}
+    if cached.get("date") == date.today().isoformat() and cached.get("rows"):
+        return pd.DataFrame(cached["rows"])
+    rows: List[dict] = []
+    for typ in ("ETF", "ETN"):
+        try:
+            rows.extend(massive_get_all("/v3/reference/tickers",
+                                        {"market": "stocks", "type": typ, "active": "true", "limit": 1000},
+                                        key, max_pages=30))
+        except Exception:
+            continue
+    keep = []
+    for r in rows:
+        t = str(r.get("ticker") or "").upper()
+        name = str(r.get("name") or r.get("description") or "")
+        if not re.fullmatch(r"[A-Z]{1,5}", t or ""):
+            continue
+        if LEV_ETF_NAME_RE.search(name) or LEV_ETF_NAME_RE.search(t):
+            keep.append({"ticker": t, "name": name, "type": str(r.get("type") or "ETF"),
+                         "exchange": str(r.get("primary_exchange") or ""),
+                         "market_cap": r.get("market_cap")})
+    if keep:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(path, {"date": date.today().isoformat(), "rows": keep})
+    return pd.DataFrame(keep) if keep else pd.DataFrame(columns=["ticker", "name", "type", "exchange", "market_cap"])
+
+
+def _uni_metrics(P: Dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Per-ticker last, ADV shares, dollar ADV ($), ADR% from a close/high/low/volume panel."""
+    C, H, L, V = P["close"].astype(float), P["high"].astype(float), P["low"].astype(float), P["volume"].astype(float)
+    last = C.iloc[-1]
+    adv = V.iloc[-20:].mean() if len(V) >= 5 else V.mean()
+    dollar = (C.iloc[-20:] * V.iloc[-20:]).mean() if len(C) >= 5 else (last * adv)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        adr = ((H / L) - 1.0).iloc[-20:].mean() * 100.0 if len(H) >= 5 else ((H / L) - 1.0).mean() * 100.0
+    return pd.DataFrame({"last": last, "avg_vol": adv, "adv_dollar": dollar, "adr20": adr}).dropna(subset=["last"])
+
+
+def build_massive_universe(key: str, prm: Optional[Dict[str, Any]] = None, progress=None) -> pd.DataFrame:
+    """Daily Massive universe: Luk-ish filtered US common stocks + all leveraged ETFs. Uses grouped daily bars."""
+    prm = {**UNI_DEFAULTS, **(prm or {})}
+    asof = last_completed_session()
+    if progress is not None:
+        progress.progress(0.05, text="Reference: common stocks")
+    try:
+        cs_ref = common_stock_reference(key)
+    except Exception as e:
+        raise RuntimeError(f"common stock reference failed: {type(e).__name__}: {e}") from e
+    cs = set(cs_ref["ticker"]) if len(cs_ref) else set()
+    cs_meta = (cs_ref.drop_duplicates("ticker").set_index("ticker")
+               if len(cs_ref) and "ticker" in cs_ref.columns else pd.DataFrame())
+    lev = pd.DataFrame()
+    if prm.get("include_lev_etf", True):
+        if progress is not None:
+            progress.progress(0.15, text="Reference: leveraged ETFs")
+        try:
+            lev = leveraged_etf_reference(key)
+        except Exception:
+            lev = pd.DataFrame()
+    only = set(cs) | set(lev["ticker"]) if len(lev) else set(cs)
+    if progress is not None:
+        progress.progress(0.25, text="Grouped daily bars for filters")
+    P = grouped_panel(int(prm.get("lookback", 40)), key, only=only or None, min_price=1.0, progress=progress, fetch=True)
+    if P is None or "close" not in P:
+        raise RuntimeError("grouped daily bars unavailable — cannot build universe filters")
+    M = _uni_metrics(P)
+    # ---- CS filter (Luk Premarket spirit — membership floors, not the gap screener)
+    cs_m = M.reindex(sorted(cs)).dropna(subset=["last"])
+    ok = (cs_m["last"] >= float(prm["px_min"])) & (cs_m["avg_vol"].fillna(0) >= float(prm["adv_shares"]))
+    ok &= cs_m["adv_dollar"].fillna(0) >= float(prm["adv_dollar_m"]) * 1e6
+    ok &= cs_m["adr20"].fillna(0) >= float(prm["adr_min"])
+    cs_ok = cs_m[ok].copy()
+    cs_out = cs_ok.rename_axis("ticker").reset_index()
+    cs_out["kind"] = "CS"
+    if len(cs_meta):
+        cs_out["name"] = cs_out["ticker"].map(lambda t: str(cs_meta.at[t, "name"]) if t in cs_meta.index else t)
+        cs_out["mcap"] = cs_out["ticker"].map(
+            lambda t: _n(cs_meta.at[t, "market_cap"], np.nan) if t in cs_meta.index else np.nan)
+    else:
+        cs_out["name"] = cs_out["ticker"].astype(str)
+        cs_out["mcap"] = np.nan
+    cs_out["industry"] = ""
+    cs_out["theme"] = ""
+    # soft mcap on CS: drop only when market_cap is known and under floor
+    mcap_floor = float(prm["mcap_min_m"]) * 1e6
+    if mcap_floor > 0:
+        known = cs_out["mcap"].notna()
+        cs_out = cs_out.loc[~(known & (cs_out["mcap"] < mcap_floor))].copy()
+    # ---- leveraged ETFs: keep all with a print (price >= $1), no Luk ADV/ADR gate
+    etf_rows = []
+    if len(lev):
+        for _, r in lev.iterrows():
+            t = str(r["ticker"])
+            if t not in M.index:
+                continue
+            last = _n(M.at[t, "last"], np.nan)
+            if not (np.isfinite(last) and last >= 1.0):
+                continue
+            etf_rows.append({"ticker": t, "name": str(r.get("name") or t), "kind": "LEV_ETF",
+                             "last": float(last), "avg_vol": _n(M.at[t, "avg_vol"], np.nan),
+                             "adv_dollar": _n(M.at[t, "adv_dollar"], np.nan),
+                             "adr20": _n(M.at[t, "adr20"], np.nan),
+                             "mcap": _n(r.get("market_cap"), np.nan),
+                             "industry": "", "theme": "Leveraged_ETF"})
+    parts = [cs_out]
+    if etf_rows:
+        parts.append(pd.DataFrame(etf_rows))
+    uni = pd.concat(parts, ignore_index=True, sort=False)
+    uni["asof"] = str(asof)
+    uni["source"] = "massive"
+    uni = uni.drop_duplicates("ticker").sort_values(["kind", "ticker"]).reset_index(drop=True)
+    keep = ["ticker", "name", "industry", "theme", "last", "mcap", "avg_vol", "adv_dollar", "adr20", "kind", "asof", "source"]
+    for c in keep:
+        if c not in uni:
+            uni[c] = np.nan if c in ("last", "mcap", "avg_vol", "adv_dollar", "adr20") else ""
+    if progress is not None:
+        progress.progress(1.0, text=f"Universe {len(uni)} names")
+    return uni[keep]
+
+
+def save_universe_parquet(uni: pd.DataFrame) -> Path:
+    """Atomic write to data/universe.parquet (CSV.gz fallback without pyarrow)."""
+    HERE.joinpath("data").mkdir(parents=True, exist_ok=True)
+    try:
+        tmp = UNI_FILE.with_suffix(".parquet.tmp")
+        uni.to_parquet(tmp, index=False)
+        os.replace(tmp, UNI_FILE)
+        return UNI_FILE
+    except Exception:
+        tmp = UNI_FILE_FALLBACK.with_suffix(".tmp")
+        uni.to_csv(tmp, index=False, compression="gzip")
+        os.replace(tmp, UNI_FILE_FALLBACK)
+        return UNI_FILE_FALLBACK
+
+
+def load_universe_parquet() -> Optional[pd.DataFrame]:
+    for path in (UNI_FILE, UNI_FILE_FALLBACK):
+        if not path.exists():
+            continue
+        try:
+            df = pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
+            if "ticker" in df.columns and len(df):
+                df["ticker"] = df["ticker"].map(_clean_ticker)
+                return df.dropna(subset=["ticker"]).drop_duplicates("ticker").reset_index(drop=True)
+        except Exception:
+            continue
+    return None
+
+
+def universe_asof(uni: Optional[pd.DataFrame]) -> Optional[date]:
+    if uni is None or not len(uni) or "asof" not in uni.columns:
+        return None
+    try:
+        return pd.Timestamp(uni["asof"].iloc[0]).date()
+    except Exception:
+        return None
+
+
+def universe_is_stale(uni: Optional[pd.DataFrame]) -> bool:
+    """Missing or built on a prior completed session day."""
+    a = universe_asof(uni)
+    return a is None or a < last_completed_session()
+
+
+def overlay_universe_csv(uni: pd.DataFrame, raw: Optional[bytes], name: str = "overlay.csv") -> pd.DataFrame:
+    """Optional CSV watchlist/highlight overlay: adds missing tickers and marks `overlay=True`."""
+    if not raw:
+        uni = uni.copy()
+        uni["overlay"] = False
+        return uni
+    try:
+        extra = read_universe(raw, name)
+    except Exception:
+        uni = uni.copy()
+        uni["overlay"] = False
+        return uni
+    uni = uni.copy()
+    uni["overlay"] = False
+    if not len(extra):
+        return uni
+    have = set(uni["ticker"])
+    add = extra[~extra["ticker"].isin(have)].copy()
+    if len(add):
+        add["kind"] = add.get("kind", "WATCH")
+        add["kind"] = add["kind"].fillna("WATCH")
+        add["overlay"] = True
+        add["asof"] = uni["asof"].iloc[0] if "asof" in uni.columns and len(uni) else str(last_completed_session())
+        add["source"] = "csv_overlay"
+        for c in uni.columns:
+            if c not in add:
+                add[c] = np.nan if c in ("last", "mcap", "avg_vol", "adv_dollar", "adr20") else ""
+        uni = pd.concat([uni, add[uni.columns]], ignore_index=True)
+    # mark overlaps as overlay highlights too
+    uni.loc[uni["ticker"].isin(set(extra["ticker"])), "overlay"] = True
+    return uni.drop_duplicates("ticker").reset_index(drop=True)
+
+
+def universe_highlights(ss=None) -> set:
+    """Tickers the dashboard already pulled into Brief / Luk / War Room / Flow this session."""
+    ss = ss if ss is not None else st.session_state
+    out: set = set()
+    for pack_key in ("brief_top", "wr_luk_top"):
+        pack = ss.get(pack_key) or {}
+        for r in pack.get("rows") or []:
+            t = str(r.get("ticker") or "").upper()
+            if t:
+                out.add(t)
+    pick = ss.get("today_pick")
+    if pick:
+        out.add(str(pick).upper())
+    for t in ss.get("flow_names") or []:
+        out.add(str(t).upper())
+    flow = ss.get("flow") or {}
+    for t in flow.get("names") or flow.get("tickers") or []:
+        out.add(str(t).upper())
+    return out
+
+
+def ensure_massive_universe(key: str, prm: Dict[str, Any], force: bool = False, progress=None
+                            ) -> Tuple[pd.DataFrame, str]:
+    """Load parquet or rebuild when missing/stale/forced. Returns (uni, status message)."""
+    cur = load_universe_parquet()
+    if not force and cur is not None and not universe_is_stale(cur):
+        return cur, f"loaded {UNI_FILE.name if UNI_FILE.exists() else UNI_FILE_FALLBACK.name} (asof {universe_asof(cur)})"
+    uni = build_massive_universe(key, prm, progress=progress)
+    path = save_universe_parquet(uni)
+    return uni, f"rebuilt {path.name}: {int((uni['kind']=='CS').sum())} CS + {int((uni['kind']=='LEV_ETF').sum())} lev ETF (asof {universe_asof(uni)})"
 
 
 def grouped_day(d: date, key: str) -> pd.DataFrame:
@@ -11927,13 +12227,34 @@ def warnbox(text: str, target=None) -> None:
     md(f"<div class='warnbox'>{_esc(text)}</div>", target)
 
 
+def _kpi_txt(v: Any, empty: str = "—") -> str:
+    """Display text for a KPI value: never the literals None / NaN / nan."""
+    if v is None:
+        return empty
+    try:
+        if isinstance(v, (float, np.floating)) and not np.isfinite(float(v)):
+            return empty
+        if pd.isna(v):
+            return empty
+    except Exception:
+        pass
+    s = str(v).strip()
+    return empty if (not s or s.lower() in ("none", "nan", "nat", "<na>")) else s
+
+
 def kpi_html(label: str, value: Any, sub: str = "", tone: str = "") -> str:
+    val = _kpi_txt(value)
+    if val == "—" and tone == "good":
+        tone = ""                                 # don't paint empty/placeholder values green
     return (f"<div class='kpi {tone}'><div class='kpi-lbl'>{_esc(label)}</div>"
-            f"<div class='kpi-val'>{_esc(value)}</div><div class='kpi-sub'>{_esc(sub)}</div></div>")
+            f"<div class='kpi-val'>{_esc(val)}</div><div class='kpi-sub'>{_esc(_kpi_txt(sub, ''))}</div></div>")
 
 
 def kpi_row(items: List[str]) -> None:
-    """Items are finished HTML strings; built before entering the column context."""
+    """Items are finished HTML strings; built before entering the column context. Drops blanks/Nones."""
+    items = [h for h in (items or []) if h and str(h).strip() and str(h).strip().lower() != "none"]
+    if not items:
+        return
     cols = st.columns(len(items))
     for col, h in zip(cols, items):
         col.markdown(h, unsafe_allow_html=True)
@@ -12094,20 +12415,84 @@ def sidebar() -> Dict[str, Any]:
         strip = sb.checkbox("Demo chains without quotes (like Options Starter)", value=True)
 
     sb.markdown("---")
-    ups = sb.file_uploader("Universe CSV", type=["csv"], accept_multiple_files=True,
-                           help="Symbol column required. Industry / Theme / Name / Last / Market Cap used if present. "
-                                "Several files are combined (for example a Barchart export split by market cap).")
-    if ups:
+    sb.caption("Universe · Massive daily parquet (primary) · CSV overlay optional")
+    with sb.expander("Universe filters (Luk-ish CS + all lev ETFs)", expanded=False):
+        st.number_input("Price floor ($)", 1.0, 50.0, float(UNI_DEFAULTS["px_min"]), 1.0, key="uni_f_px_min",
+                        help="US common stocks only. Leveraged ETFs keep a $1 floor.")
+        st.number_input("ADV shares (20d)", 0.0, 5e6, float(UNI_DEFAULTS["adv_shares"]), 50_000.0, key="uni_f_adv_shares",
+                        help="Luk Premarket uses 500K; membership default is looser.")
+        st.number_input("Dollar ADV ($M, 20d)", 0.0, 500.0, float(UNI_DEFAULTS["adv_dollar_m"]), 1.0, key="uni_f_adv_dollar_m",
+                        help="Luk Premarket day pxvol is $50M; membership default $5M.")
+        st.number_input("ADR% floor (20d)", 0.0, 20.0, float(UNI_DEFAULTS["adr_min"]), 0.5, key="uni_f_adr_min",
+                        help="Mean high/low − 1 over 20 sessions. Luk vol1w default 3.5%.")
+        st.number_input("Mcap floor ($M, when known)", 0.0, 1e5, float(UNI_DEFAULTS["mcap_min_m"]), 50.0, key="uni_f_mcap_min_m",
+                        help="Soft: unknowns are kept if price/ADV/ADR pass.")
+        st.checkbox("Include all leveraged ETFs Massive lists", value=True, key="uni_f_include_lev_etf",
+                    help="ETF/ETN reference rows whose name matches 2x/3x/UltraPro/Direxion Daily/…")
+    uni_prm = uni_filter_params()
+    uni_status, uni_name = "", ""
+    uni: Optional[pd.DataFrame] = None
+    rebuild = refresh_30m = False
+    c_uni = sb.columns(2)
+    if source == "massive" and key:
+        rebuild = c_uni[0].button("Rebuild Universe", help="Daily Massive snapshot → data/universe.parquet (CS filters + lev ETFs).")
+        refresh_30m = c_uni[1].button("Refresh bars (30m)", help="Refetch daily bars for the current list only — does not re-filter.")
+    elif source == "massive":
+        sb.warning("Massive key required to build data/universe.parquet.")
+    # Optional CSV overlay / Yahoo-demo primary
+    ups = sb.file_uploader("CSV overlay / Yahoo universe", type=["csv"], accept_multiple_files=True,
+                           help="With Massive: optional watchlist/highlight overlay (adds names, marks overlay). "
+                                "With Yahoo/demo: primary universe CSV (Tickers.csv etc. still auto-load).")
+    overlay_raw, overlay_name = None, ""
+    if ups and not (source == "massive" and key):
         uni = combine_universes([read_universe(u.getvalue(), u.name) for u in ups])
         uni_name = ups[0].name if len(ups) == 1 else f"{len(ups)} files"
-    else:
+    elif ups and source == "massive" and key:
+        overlay_raw, overlay_name = ups[0].getvalue(), ups[0].name
+    if source == "massive" and key:
+        prog = sb.empty()
+        try:
+            if rebuild:
+                with st.spinner("Rebuilding Massive universe…"):
+                    pbar = prog.progress(0.0, text="Universe")
+                    uni, uni_status = ensure_massive_universe(key, uni_prm, force=True, progress=pbar)
+                    pbar.empty()
+            else:
+                cur = load_universe_parquet()
+                if cur is None or universe_is_stale(cur):
+                    with st.spinner("Universe missing/stale — building from Massive…"):
+                        pbar = prog.progress(0.0, text="Universe")
+                        uni, uni_status = ensure_massive_universe(key, uni_prm, force=False, progress=pbar)
+                        pbar.empty()
+                else:
+                    uni, uni_status = cur, f"loaded asof {universe_asof(cur)}"
+        except Exception as e:
+            prog.empty()
+            sb.error(f"Universe build failed: {type(e).__name__}: {e}")
+            cur = load_universe_parquet()
+            if cur is not None:
+                uni, uni_status = cur, f"using prior parquet ({universe_asof(cur)})"
+            else:
+                p = find_default_universe()
+                uni = read_universe(p.read_bytes(), p.name) if p is not None else demo_universe()
+                uni_name = p.name if p is not None else "demo fallback"
+                uni_status = "fallback after build error"
+        else:
+            prog.empty()
+        if uni is not None:
+            if overlay_raw:
+                uni = overlay_universe_csv(uni, overlay_raw, overlay_name)
+                uni_status += f" + overlay {overlay_name}"
+            else:
+                uni = overlay_universe_csv(uni, None)
+            uni_name = f"universe.parquet ({universe_asof(uni) or 'n/a'})"
+    if uni is None:
         p = find_default_universe()
         if p is not None:
             uni, uni_name = read_universe(p.read_bytes(), p.name), p.name
-        elif source == "demo":
-            uni, uni_name = demo_universe(), "built-in demo list"
         else:
-            uni, uni_name = demo_universe(), "built-in demo list (no CSV found)"
+            uni, uni_name = demo_universe(), "built-in demo list"
+        uni = overlay_universe_csv(uni, None)
     uni = merge_themes(uni)
     up_bc = sb.file_uploader("Barchart options view CSV (optional)", type=["csv"], key="bc_up",
                              help="A Barchart export with Implied Volatility, IV Percentile, IV/HV, options volume and "
@@ -12123,7 +12508,30 @@ def sidebar() -> Dict[str, Any]:
     limit = sb.number_input("Use first N names (0 = all)", min_value=0, value=0, step=25)
     if limit:
         uni = uni.head(int(limit))
-    sb.caption(f"{len(uni)} names from {uni_name}")
+    n_cs = int((uni["kind"] == "CS").sum()) if "kind" in uni.columns else len(uni)
+    n_etf = int((uni["kind"] == "LEV_ETF").sum()) if "kind" in uni.columns else 0
+    sb.caption(f"{len(uni)} names from {uni_name}" + (f" · {n_cs} CS · {n_etf} lev ETF" if n_etf or "kind" in uni.columns else ""))
+    if uni_status:
+        sb.caption(uni_status)
+    # Highlights the dashboard already pulled (prior rerun session state)
+    hits = universe_highlights()
+    if hits:
+        uni = uni.copy()
+        uni["highlight"] = uni["ticker"].isin(hits)
+    elif "highlight" not in uni.columns:
+        uni = uni.copy()
+        uni["highlight"] = False
+    with sb.expander("Universe view (highlights)", expanded=False):
+        show = uni.copy()
+        if hits:
+            st.caption(f"{int(show['highlight'].sum())} names currently in Brief / Luk / War Room / Flow")
+            top_h = show[show["highlight"]].head(40)
+            if len(top_h):
+                cols = [c for c in ("ticker", "kind", "last", "adr20", "theme", "overlay") if c in top_h.columns]
+                show_df(top_h[cols], height=min(280, 40 + 28 * len(top_h)))
+        else:
+            st.caption("No Brief/Luk/War Room/Flow pulls yet this session — open those tabs or War Room Build.")
+        st.caption(f"Parquet: {UNI_FILE if UNI_FILE.exists() else (UNI_FILE_FALLBACK if UNI_FILE_FALLBACK.exists() else 'not built')}")
 
     sb.markdown("---")
     drop_partial = sb.checkbox("Drop today's unfinished bar before 16:15 ET", value=True)
@@ -12147,12 +12555,24 @@ def sidebar() -> Dict[str, Any]:
                                  type="password", help="Free at fred.stlouisfed.org. Enables Market > Macro.") or fred_env or None
         sec_ua = st.text_input("SEC contact (name and email)", value=_secret("SEC_USER_AGENT") or "",
                                help="SEC asks every client to identify itself. Enables Stocks > Quality.") or None
+    # Full cache clear vs list-only 30m bar refresh
     if sb.button("Refresh data"):
         clear_bar_store()
         _compute_store().clear()
         for k in ("calib", "debits", "flow"):
             st.session_state.pop(k, None)
+    if refresh_30m:
+        # Bars/flow for the current list only — do not rebuild parquet / re-filter
+        clear_bar_store()
+        store = _compute_store()
+        for k in [k for k in list(store) if isinstance(k, tuple) and k and k[0] in ("alpha", "stack", "hits", "factors", "volchar")]:
+            store.pop(k, None)
+        for k in ("calib", "debits", "flow", "flow_names"):
+            st.session_state.pop(k, None)
+        st.session_state["_uni_bars_refreshed"] = time.time()
+        sb.success("Bars cache cleared for a 30m list refresh (universe parquet unchanged).")
     return {"source": source, "key": key, "strip": strip, "uni": uni, "uni_name": uni_name,
+            "uni_prm": uni_prm, "uni_status": uni_status,
             "drop_partial": drop_partial, "price_neutral": not literal, "min_group": min_group,
             "vol_gate": vol_gate, "drift": drift, "px_min": px_min, "px_max": px_max,
             "mcap_min": mcap_min, "refuse": refuse, "kelly": kelly, "fred_key": fred_key, "sec_ua": sec_ua}
@@ -12213,99 +12633,704 @@ def pick_hits(hits: pd.DataFrame, h: int, k: float, side: str, regime: str = "MA
 #  TABS
 # ═══════════════════════════════════════════════════════════════════════════
 
-def render_command(clim, mand, ab, stack, hits, refuse) -> None:
-    flow = st.session_state.get("flow")
-    if clim:
-        h = clim["h"]
-        sticky = str(h["sticky"])
-        md(hero_html(sticky, REGIME_COLOR.get(sticky, C_ACCENT),
-                     f"Climate day {int(h['age'])}, after {h['prev']}. Checklist {clim['rhyme']}.", clim["sentence"]))
-    else:
-        warnbox("The climate strip could not be computed; see the Climate tab.")
-    items = []
-    if mand:
-        L = mand["last"]
-        items.append(kpi_html("SPY cluster", L["cluster"], f"day {L['age']}, {L['n20']:.0f} large days in 20",
-                              "bad" if L["cluster"] == "ACTIVE" else "good"))
-        items.append(kpi_html("Buy the dip", mand["dip"], mand["dip_why"],
-                              "good" if mand["dip"] == "ALLOWED" else ("warn" if mand["dip"] == "MAYBE" else "bad")))
-    if clim:
-        items.append(kpi_html("Turbulence", pct(clim["events"]["turb_pct"]), f"sticky flag {clim['events']['turbulence']}",
-                              "bad" if clim["events"]["turbulence"] == "EVENT" else ""))
-    il = st.session_state.get("ilm_last")
-    if il and il.get("tape"):
-        items.append(kpi_html("Style tape", il["tape"].replace(" STYLES", ""), f"{il['qmj'].lower()} · Ilmanen signature "
-                              f"{il['confirm'].lower()}", "good" if il["tape"] == "RISK-ON STYLES" else
-                              "bad" if il["tape"] == "DEFENSIVE STYLES" else ""))
-    nl = st.session_state.get("nar_last")
-    if nl:
-        items.append(kpi_html("Cross-asset narrative", nl["tag"], f"{nl['curve'].lower() or 'curve n/a'}; RORO {nl['roro']:+.1f}"
-                              + ("; YEN CARRY UNWIND" if nl["unwind"] else "") + ("; credit diverging" if nl["div"] else ""),
-                              "bad" if nl["tag"] in NAR_RISK_OFF or nl["unwind"] else ("good" if nl["tag"] != "MIXED" else "")))
-    if ab is not None:
+
+def wr_build_brief_pack(cfg, ab, bars, bench_bars, clim, stack, hits, refuse) -> Dict[str, Any]:
+    """Populate `brief_top` the same way Brief → Setups does, without the Setups UI."""
+    ss = st.session_state
+    uni = cfg.get("uni")
+    if ab is None or uni is None or "SPY" not in (bench_bars or {}):
+        return {"ok": False, "msg": "Need universe panel and SPY for Brief pack."}
+    today, phase = et_today(), brief_phase()
+    chip = str(clim["h"]["sticky"]) if clim else ""
+    unwind = bool((ss.get("nar_last") or {}).get("unwind"))
+    spy = bench_bars["SPY"]["close"]
+    P = ab["P"]
+    key = cfg["key"] if cfg.get("source") == "massive" else None
+    snap = None
+    if key and phase in ("pre-market", "intraday", "after the close"):
         try:
-            tm = memo(("tl_cmd", str(ab["asof"]), ab["P"]["close"].shape[1]), lambda: tl_metrics(ab["P"]))
-            items.append(kpi_html("TraderLion LaunchPads", int(tm["lp_now"].sum()),
-                                  f"full {int((tm['lp_type'] == 'full').sum())}, short {int((tm['lp_type'] == 'short').sum())}, "
-                                  f"Deepvue {int((tm['lp_type'] == 'deepvue').sum())}; see Stocks > Screener"))
+            snap, _ = brief_snapshot(key, force=False)
         except Exception:
-            pass
-    br = st.session_state.get("breadth_res")
-    if br is not None and len(br["b"]):
-        bl = br["b"].iloc[-1]
-        items.append(kpi_html("Breadth", f"{pct(bl['pct_above_50'])} > 50d", f"McClellan {_n(bl['mcclellan']):+.0f}",
-                              "good" if _n(bl["mcclellan"]) > 0 else "bad"))
-    gl = st.session_state.get("ga_last")
-    if gl:
-        items.append(kpi_html("Asymmetric leaders", f"{gl['asymmetric']}",
-                              f"of {gl['leaders_in_leading']} in {gl['leading_groups']} leading groups"
-                              + (f", {gl['extended']} extended" if gl.get("extended") else ""),
-                              "good" if gl["asymmetric"] else ""))
-    cr = st.session_state.get("credit_state")
+            snap = None
+    bars_today = pd.Timestamp(P["close"].index[-1]) >= pd.Timestamp(today)
+    live_snap = snap if (phase in ("pre-market", "intraday") or (phase == "after the close" and not bars_today)) else None
+    snap_t = snap_asof(snap) if snap else None
+    vol_frac = session_volume_frac(snap_t) if (snap_t and phase == "intraday") else 1.0
+    B = build_brief(P, uni, spy, live_snap, phase, False, today, chip, unwind, vol_frac or 1.0)
+    F = su_frame(uni, ab, bars, bench_bars.get("SPY"), stack, hits, refuse, None, None, B.get("D"))
+    post = mc_posture(clim)
+    favored, _ = mc_favored(post)
+    S = su_candidates(F, favored, SU_MIN_ADR)
+    Rk = su_rank(S, F) if len(S) else pd.DataFrame()
+    bar_date = str(F["bar_date"].iloc[0]) if len(F) else ""
+    pack = sim_brief_pack(Rk, S, bar_date)
+    ss["brief_top"] = pack
+    return {"ok": True, "msg": f"Brief pack: {len(pack.get('rows') or [])} names (as of {bar_date or 'n/a'}).",
+            "n": len(pack.get("rows") or []), "panel": "list"}
+
+
+def wr_build_luk_premarket(cfg, ab, bars, bench_bars, whole: bool = False, n: int = 10) -> Dict[str, Any]:
+    """Premarket top-n into `wr_luk_top` (scanner guts only)."""
+    ss = st.session_state
+    uni = cfg.get("uni")
+    today, phase = et_today(), brief_phase()
+    src = cfg.get("source")
+    key = cfg["key"] if src == "massive" else None
+    prm = dict(LK_DEFAULTS)
+    panel = "list"
+    P = None
+    if whole and src == "massive" and key:
+        try:
+            P = memo(("lk_whole", last_completed_session().isoformat()), lambda: lk_whole_panel(key, None), capacity=4)
+            panel = "whole market" if P is not None else "list"
+        except Exception:
+            P = None
+    elif whole and src == "demo":
+        try:
+            P = memo(("lk_demo_whole",), lambda: lg_demo_market(bars)["P"], capacity=2)
+            panel = "whole market (demo)" if P is not None else "list"
+        except Exception:
+            P = None
+    if P is None:
+        P = ab["P"] if ab is not None else (panel_from_bars(bars) if bars and len(bars) >= 10 else None)
+        panel = "list"
+    if P is None or not len(P.get("close", pd.DataFrame()).columns):
+        return {"ok": False, "msg": "No bars for Luk Premarket.", "panel": panel}
+    if "open" not in P:
+        P = {**P, "open": P["close"]}
+    snap, mode = None, "last session"
+    if src == "demo":
+        snap = memo(("lk_demo_snap", today.isoformat(), id(P["close"])), lambda: lk_demo_snapshot(P, today), capacity=4)
+        mode = "pre-market"
+    elif key and phase in ("pre-market", "intraday", "after the close"):
+        try:
+            snap, _ = brief_snapshot(key, force=False)
+        except Exception:
+            snap = None
+    Lv = lk_live(snap, today) if snap else None
+    if src != "demo" and Lv is not None and len(Lv):
+        if phase == "pre-market" and int(Lv["fresh"].sum()) >= LK_MIN_FRESH:
+            mode = "pre-market"
+        elif phase in ("intraday", "after the close") and Lv["open_live"].notna().sum() >= LK_MIN_FRESH:
+            mode = "session"
+    if mode == "last session":
+        F = lk_features(P, today, live=False, drop_last=True)
+        Cl, Ol = P["close"], P["open"]
+        if len(F):
+            F = F.copy()
+            F["next_open"] = Ol.iloc[-1].reindex(F.index)
+            F["next_close"] = Cl.iloc[-1].reindex(F.index)
+            F["next_date"] = Cl.index[-1]
+    else:
+        F = lk_features(P, today, live=True)
+    rows, _ = lk_scan(F, Lv, "premarket", prm, mode, ascending=False)
+    n_check = min(len(rows), max(LK_CAP_LOOKUPS, n + 10))
+    caps = lk_caps(list(rows.index[:n_check]), uni, src, key) if len(rows) else {}
+    capped = lk_apply_caps(rows, caps, prm["mcap"], n_check) if len(rows) else rows
+    show = capped.head(n) if len(capped) else capped
+    info = uni.set_index("ticker") if (uni is not None and "ticker" in uni) else pd.DataFrame()
+    luk_rows = []
+    if len(show):
+        show = show.copy()
+        show["ep_gap"] = lk_ep_gap(show["move"]).to_numpy() if "move" in show else ""
+        show = show.reset_index().rename(columns={"index": "ticker"})
+        for _, rr in show.iterrows():
+            t = str(rr.get("ticker") or "")
+            luk_rows.append({"ticker": t, "move": _n(rr.get("move"), np.nan),
+                             "ep_gap": str(rr.get("ep_gap") or ""), "on_list": bool(t in info.index) if len(info) else False,
+                             "status": "", "last": _n(rr.get("last", rr.get("next_open")), np.nan),
+                             "kind": "premarket"})
+    pack = {"asof": str(today), "kind": "premarket", "mode": mode, "rows": luk_rows, "saved": time.time(),
+            "panel": panel, "whole": bool(whole and panel.startswith("whole"))}
+    ss["wr_luk_top"] = pack
+    return {"ok": True, "msg": f"Luk Premarket: {len(luk_rows)} names ({panel}, {mode}).",
+            "n": len(luk_rows), "panel": panel}
+
+
+def wr_build_plinko(cfg, ab) -> Dict[str, Any]:
+    if ab is None:
+        return {"ok": False, "msg": "Load a universe before building Plinko."}
+    with st.spinner("Building Process plinko for the hub…"):
+        rec = pk_build(cfg, ab, st.session_state)
+        H = rec["H"]
+        rec["paths_all"] = pk_paths(H["D"], min_n=1, min_dates=1)
+        rec.setdefault("paths_by_n", {})[PK_MIN_N] = pk_paths(H["D"], min_n=PK_MIN_N)
+    return {"ok": True, "msg": f"Plinko built on the loaded list ({ab['P']['close'].shape[1]} names).",
+            "panel": "list"}
+
+
+def wr_build_pv_pick(cfg, ab, pick: str) -> Dict[str, Any]:
+    """Run (or refresh) the 30m study for one pick into `_pv_res`."""
+    ss = st.session_state
+    if ab is None or not pick:
+        return {"ok": False, "msg": "Pick a name first (band B) to check 30m."}
+    for k_, v_ in PV_DEFAULTS.items():
+        ss.setdefault(k_, v_)
+    src_ok = cfg.get("source") == "demo" or (cfg.get("source") == "massive" and cfg.get("key"))
+    if not src_ok:
+        return {"ok": False, "msg": "30m needs Massive or demo (Yahoo lacks long 30m history)."}
+    plan = sim_plan_of(ss)
+    prm = {"pp_band": ss["pvx_pp_band"], "pp_look": ss["pvx_pp_look"], "e8_lo": ss["pvx_e8_lo"], "e8_hi": ss["pvx_e8_hi"],
+           "streak": ss["pvx_streak"], "pp30_n": ss["pvx_pp30_n"], "fh_rvol": ss["pvx_fh_rvol"], "min_risk": ss["pvx_min_risk"],
+           "max_risk_atr": ss["pvx_max_risk_atr"], "cd": ss["pvx_cd"],
+           "base_step": ss.get("pvx_base_step", PV_DEFAULTS.get("pvx_base_step", 5)),
+           "cost": ss["pvx_cost"], "hold": ss["pvx_hold"]}
+    P = ab["P"]
+    n_d = int(ss.get("pvx_years", 2)) * 252
+    Pw = {k: P[k].iloc[-(n_d + 120):] for k in ("open", "high", "low", "close", "volume") if k in P}
+    start = Pw["close"].index[-n_d].date() if len(Pw["close"]) > n_d else Pw["close"].index[0].date()
+    fetch = pv_fetcher(cfg, Pw, start)
+    if fetch is None:
+        return {"ok": False, "msg": "No 30m fetcher for this source."}
+    prog = st.progress(0.0, text=f"30m for {pick}")
+    try:
+        res = pv_run(Pw, fetch, prm, plan, names=[pick], progress=prog, workers=2)
+    except PlanError as e:
+        prog.empty()
+        return {"ok": False, "msg": f"Massive refused 30m bars ({e})."}
+    except Exception as e:
+        prog.empty()
+        return {"ok": False, "msg": f"30m failed: {type(e).__name__}: {e}"}
+    T = res.get("trades")
+    if T is not None and len(T):
+        T = T[T["date"] >= pd.Timestamp(start)] if "date" in T.columns else T
+        res["trades"] = T
+    sig = (ab["asof"], len(P["close"].columns), int(ss.get("pvx_years", 2)), repr(sorted(prm.items())),
+           repr(sorted(plan.items())), cfg.get("source"), f"hub:{pick}")
+    old = ss.get("_pv_res")
+    if old and len(old.get("trades", [])) and res.get("trades") is not None and len(res["trades"]):
+        keep = old["trades"]
+        if "ticker" in keep.columns:
+            keep = keep[keep["ticker"] != pick]
+        merged = pd.concat([keep, res["trades"]], ignore_index=True)
+        ss["_pv_res"] = {**old, "sig": sig, "start": start, "trades": merged, "hub_pick": pick}
+    else:
+        ss["_pv_res"] = {"sig": sig, "start": start, "hub_pick": pick, **res}
+    n_tr = len(ss["_pv_res"].get("trades", []))
+    return {"ok": True, "msg": f"30m updated for {pick} ({n_tr} trades in cache).", "panel": "list"}
+
+
+def wr_seat_verb(pk_row: Optional[pd.Series], aw_failed: bool, bottom: bool) -> Tuple[str, str]:
+    """Traffic-light seat verb: HOLD / WATCH / CUT / NO SEAT (Positions/Brief tone)."""
+    if pk_row is None:
+        return "NO SEAT", "bad"
+    route = str(pk_row.get("route") or "")
+    if "not in the funnel" in route:
+        return "NO SEAT", "bad"
+    if aw_failed or bottom:
+        return "CUT", "bad"
+    er = _n(pk_row.get("er"), np.nan)
+    rank = str(pk_row.get("rank") or "")
+    if rank.startswith("too thin") or (np.isfinite(er) and abs(er) < 0.15):
+        return "WATCH", "warn"
+    if np.isfinite(er) and er > 0:
+        return "HOLD", "good"
+    if np.isfinite(er) and er < 0:
+        return "CUT", "bad"
+    return "WATCH", "warn"
+
+
+def wr_plan_verb(plan: Optional[Dict], luk_hit: Optional[Dict], mc_risk: str, seat_verb: str) -> Tuple[str, str]:
+    """Plan verb aligned with seat + tape (HOLD / TRIM / CUT / WATCH / NO SEAT)."""
+    if seat_verb == "NO SEAT":
+        return "NO SEAT", "bad"
+    if seat_verb == "CUT":
+        return "CUT", "bad"
+    if mc_risk == "High":
+        return "WATCH", "warn"
+    if luk_hit and luk_hit.get("kind") == "fade":
+        return "WATCH", "warn"
+    if plan and np.isfinite(_n(plan.get("trigger"), np.nan)) and np.isfinite(_n(plan.get("stop"), np.nan)):
+        if mc_risk == "Medium" or seat_verb == "WATCH":
+            return "TRIM", "warn"          # half size / caution — same tone as Positions TRIM
+        return "HOLD", "good"
+    if plan:
+        return "WATCH", "warn"
+    return "WATCH", "warn"
+
+
+def wr_rank_bottom_decile(rank_txt: str, n_paths: int) -> bool:
+    """True when plinko rank is in the worst 10% of ranked paths."""
+    s = str(rank_txt or "")
+    if "of" not in s or s.startswith("too thin"):
+        return False
+    try:
+        left, right = s.split("of", 1)
+        r, n = int(left.strip()), int(right.strip().split()[0])
+        if n <= 0:
+            return False
+        return r > max(1, int(0.9 * n))
+    except Exception:
+        return False
+
+
+def wr_clean(v: Any, fallback: str = "") -> str:
+    """Scalar display text; blanks out None / NaN / 'None' / 'nan' so they never become chips."""
+    return _kpi_txt(v, fallback)
+
+
+def wr_seat_avwap_30m(pick: str, ab, ss) -> Tuple[bool, List[str]]:
+    """Build short AVWAP + 30m fact lines for the hub. Returns (aw_failed, lines). No raw row dumps."""
+    lines: List[str] = []
+    aw_failed = False
+    if ab is None:
+        return False, ["AVWAP/30m: load the universe (need bars)."]
+    try:
+        snap = aw_block(ab)["snap"]
+        if pick not in snap.index:
+            lines.append(f"AVWAP: {pick} not in the snapshot (outside the loaded list?).")
+        else:
+            row = snap.loc[pick]
+            if isinstance(row, pd.DataFrame):
+                row = row.iloc[0]
+            st_ = wr_clean(row.get("vw_state"), "")
+            setup = wr_clean(row.get("vw_setup"), "")
+            trig = _n(row.get("vw_trigger"), np.nan)
+            stop = _n(row.get("vw_stop"), np.nan)
+            pos_hi = _n(row.get("vw_pos_hi"), np.nan)
+            try:
+                aw_failed = bool(row.get("vw_failed", False))
+            except Exception:
+                aw_failed = False
+            bits = []
+            if st_:
+                bits.append(st_)
+            if setup:
+                bits.append(setup)
+            if np.isfinite(pos_hi):
+                bits.append(f"vs high-line {pos_hi:+.1f}%")
+            if np.isfinite(trig) and np.isfinite(stop):
+                bits.append(f"buy {trig:.2f} / stop {stop:.2f}")
+            if aw_failed:
+                bits.append("FAILED")
+            if bits:
+                lines.append("AVWAP · " + " · ".join(bits))
+            else:
+                lines.append("AVWAP: no state yet for this name (need more history).")
+    except Exception as e:
+        lines.append(f"AVWAP skipped: {type(e).__name__}: {e}")
+    pv = ss.get("_pv_res")
+    T = (pv or {}).get("trades")
+    if pv is None or T is None or not len(T):
+        lines.append("30m: press Check 30m for pick (or Stocks → 30-min pivots).")
+        return aw_failed, lines
+    sub = T[T["ticker"] == pick] if "ticker" in T.columns else T.iloc[0:0]
+    if not len(sub):
+        lines.append(f"30m: no trades for {pick} — press Check 30m for pick.")
+        return aw_failed, lines
+    last = sub.sort_values("date").iloc[-1] if "date" in sub.columns else sub.iloc[-1]
+
+    def _cell(key: str) -> str:
+        if not hasattr(last, "index") or key not in last.index:
+            return ""
+        return wr_clean(last.get(key), "")
+
+    trig_s, verd = _cell("trigger"), _cell("verdict") or _cell("edge")
+    bits = []
+    if trig_s:
+        bits.append(f"trigger {trig_s}")
+    if verd:
+        bits.append(verd)
+    r_ = _n(last.get("r"), np.nan) if hasattr(last, "get") else np.nan
+    if np.isfinite(r_):
+        bits.append(f"R {r_:+.2f}")
+    if bits:
+        lines.append("30m · " + " · ".join(bits) + f" · {len(sub)} trades")
+    else:
+        lines.append(f"30m: {len(sub)} trades logged, no trigger/verdict fields to show.")
+    return aw_failed, lines
+
+
+def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_bars=None, imk=None) -> None:
+    """War Room morning hub: gate → names → seat → plan → book (Phase 2–3 build buttons + decision quality)."""
+    ss = st.session_state
+    bars = bars or {}
+    bench_bars = bench_bars or {}
+    uni = cfg.get("uni")
+    phase = session_phase()
+    n_list = int(ab["P"]["close"].shape[1]) if ab is not None else 0
+    surv = f"Survivorship: hub reads your loaded list ({n_list} names)" if n_list else "Survivorship: no list loaded yet"
+    note(f"War Room · {phase} · {surv}. Deep tabs stay for the full read.")
+
+    # ── BUILD / REFRESH (Phase 2) ───────────────────────────────────────────
+    sec("Build / refresh (same caches as Brief · Luk · Plinko · 30m)")
+    whole = st.toggle("Luk Premarket: whole US market", value=False, key="wr_luk_whole",
+                      help="Off = your list only (faster). On = Massive/demo whole-market panel when available.")
+    b1, b2, b3, b4 = st.columns(4)
+    go_brief = b1.button("Refresh Brief pack", key="wr_go_brief", help="Writes brief_top like Brief → Setups.")
+    go_luk = b2.button("Refresh Luk Premarket", key="wr_go_luk", help="Top-10 Premarket into wr_luk_top.")
+    go_pk = b3.button("Build Plinko", key="wr_go_pk", type="primary", help="Writes _pk like Stocks → Process plinko.")
+    go_pv = b4.button("Check 30m for pick", key="wr_go_pv", help="Runs 30m for the selected name into _pv_res.")
+    msgs = []
+    if go_brief:
+        with st.spinner("Brief Setups pack…"):
+            msgs.append(wr_build_brief_pack(cfg, ab, bars, bench_bars, clim, stack, hits, refuse))
+    if go_luk:
+        with st.spinner("Luk Premarket top-10…"):
+            msgs.append(wr_build_luk_premarket(cfg, ab, bars, bench_bars, whole=whole, n=10))
+    if go_pk:
+        msgs.append(wr_build_plinko(cfg, ab))
+    if go_pv:
+        msgs.append(wr_build_pv_pick(cfg, ab, ss.get("today_pick") or ""))
+    for m in msgs:
+        (note if m.get("ok") else warnbox)(m.get("msg", ""))
+
+    # ── A · MARKET GATE (tight rail) ────────────────────────────────────────
+    sec("A · Market gate")
+    chip = str(clim["h"]["sticky"]) if clim else ""
+    unwind = bool((ss.get("nar_last") or {}).get("unwind"))
+    mc = None
+    if ab is not None and "SPY" in bench_bars:
+        try:
+            mc = market_condition(bench_bars["SPY"]["close"], ab["P"]["close"], ab["P"]["volume"], chip=chip, unwind=unwind)
+        except Exception as e:
+            note(f"Market condition skipped: {type(e).__name__}: {e}")
+    imk_row = (imk or {}).get("row") if imk else None
+    conf = str(imk_row.get("imk_confirm") or "n/a") if imk_row is not None else ""
+    cr = ss.get("credit_state")
+    dip = mand["dip"] if mand else ""
+    why_bits = []
+    if mc:
+        why_bits.append(f"Risk {mc['risk']} because " + "; ".join(mc["why"][:2]))
+    if conf:
+        why_bits.append(f"Intermarket {conf}")
     if cr:
-        items.append(kpi_html("Credit", cr["state"], cr["source"],
-                              "bad" if cr["state"] == "STRESS" else ("warn" if cr["state"] in ("DIVERGENCE", "WIDENING") else "")))
-    dp = (st.session_state.get("dp_last") or {}).get("SPY")
-    if dp:
-        items.append(kpi_html("SPY dealer gamma", dp["regime"], (f"flip {dp['flip']:,.2f}, " if dp["flip"] else "") +
-                              f"walls {dp['put_wall'] or 0:,.0f} / {dp['call_wall'] or 0:,.0f}",
-                              "good" if dp["regime"] == "POSITIVE" else "bad"))
-    items.append(kpi_html("Flow tape", flow["regime"] if flow else "not run",
-                          "unsigned snapshot" if flow and not flow["side_available"] else ("run it in Flow tape" if not flow else "signed"),
-                          "warn" if flow else ""))
-    if stack is not None and len(stack):
-        ok = stack[stack["status"] == "OK"]
-        items.append(kpi_html("Names", f"{len(ok)} scored", f"{(ok['cluster'] == 'ACTIVE').sum()} ACTIVE, "
-                              f"{(ok['dip'] == 'ALLOWED').sum()} dip-allowed"))
-    kpi_row(items)
+        why_bits.append(f"credit {cr['state']}")
+    if dip:
+        why_bits.append(f"dip {dip}")
+    if clim:
+        why_bits.append(f"climate {chip}")
+    why_sentence = ("; ".join(why_bits) + ".") if why_bits else "Gate inputs incomplete — open Market deep tabs."
+    if mc:
+        md(hero_html(mc["cond"], BRIEF_COND_COLOR.get(mc["cond"], C_ACCENT),
+                     f"Risk {mc['risk'].upper()} · {BRIEF_SIZE[mc['risk']]}", why_sentence))
+    elif clim:
+        md(hero_html(chip, REGIME_COLOR.get(chip, C_ACCENT),
+                     f"Climate day {int(clim['h']['age'])}, after {clim['h']['prev']}", why_sentence))
+    else:
+        warnbox("No climate / condition yet — see Market → Climate.")
 
-    if flow:
-        sec("Sleeves from the flow tape")
-        kpi_row([sleeve_html(n_, v, s) for n_, v, s in SLEEVES.get(flow["regime"], SLEEVES["MIXED"])])
+    gate = []
+    if mc:
+        gate.append(kpi_html("Condition · risk", f"{mc['cond']} / {mc['risk'].upper()}",
+                             f"T2108 {mc['t2108']:.0f}%" + (f" · 4% 10d {mc['rat10']:.2f}x" if np.isfinite(mc['rat10']) else ""),
+                             {"STRONG": "good", "PULLBACK": "warn", "CHOPPY": "", "BOUNCING": "warn", "WEAK": "bad"}.get(mc["cond"], "")))
+    if imk_row is not None:
+        gate.append(kpi_html("Intermarket", conf, f"flow {imk_row.get('imk_flow') or 'n/a'}; Dow {imk_row.get('imk_dow') or 'n/a'}",
+                             "good" if conf == "CONFIRMED" else ("bad" if conf in ("NARROW", "BROAD WEAKNESS") else "warn")))
+    if cr:
+        gate.append(kpi_html("Credit", cr["state"], cr.get("source") or "",
+                             "bad" if cr["state"] == "STRESS" else ("warn" if cr["state"] in ("DIVERGENCE", "WIDENING") else "good")))
+    elif mand:
+        gate.append(kpi_html("Buy the dip", mand["dip"], mand["dip_why"],
+                             "good" if mand["dip"] == "ALLOWED" else ("warn" if mand["dip"] == "MAYBE" else "bad")))
+    if mand and cr:
+        gate.append(kpi_html("Buy the dip", mand["dip"], mand["dip_why"],
+                             "good" if mand["dip"] == "ALLOWED" else ("warn" if mand["dip"] == "MAYBE" else "bad")))
+    if gate:
+        kpi_row(gate[:4])
+    with st.expander("More tape (climate age, narrative, style, gamma)"):
+        extra = []
+        if clim:
+            extra.append(kpi_html("Climate", chip, f"day {int(clim['h']['age'])}, after {clim['h']['prev']}",
+                                  "bad" if chip == "CRISIS" else ("warn" if chip in ("WOI", "INFLATION") else "good")))
+        if mand:
+            L = mand["last"]
+            extra.append(kpi_html("SPY cluster", L["cluster"], f"day {L['age']}", "bad" if L["cluster"] == "ACTIVE" else "good"))
+        nl = ss.get("nar_last")
+        if nl:
+            extra.append(kpi_html("Narrative", nl["tag"], f"RORO {nl['roro']:+.1f}" + ("; YEN UNWIND" if nl["unwind"] else ""),
+                                  "bad" if nl["tag"] in NAR_RISK_OFF or nl["unwind"] else ""))
+        il = ss.get("ilm_last")
+        if il and il.get("tape"):
+            extra.append(kpi_html("Style tape", il["tape"].replace(" STYLES", ""), str(il.get("confirm") or ""),
+                                  "good" if il["tape"] == "RISK-ON STYLES" else ("bad" if il["tape"] == "DEFENSIVE STYLES" else "")))
+        dp = (ss.get("dp_last") or {}).get("SPY")
+        if dp:
+            extra.append(kpi_html("SPY gamma", dp["regime"], "dealer strip",
+                                  "good" if dp["regime"] == "POSITIVE" else "bad"))
+        if extra:
+            kpi_row(extra)
+        else:
+            note("Optional pills fill after Market / Options pages that write them (credit, gamma).")
+    st.info("Open in **Market → Climate / Intermarket / Mandelbrot** · **Brief → Today's brief**.")
 
-    sec("Shortlist: composite rank joined with name stack and strike/hit")
-    if ab is None or stack is None:
-        note("Load a universe of at least 10 names to build the shortlist.")
-        return
-    snap = ab["snap"]
-    base = snap[["composite"] + [f"cat_{c}" for c in CAT_ORDER]].copy()
-    base.index.name = "ticker"
-    s = stack.set_index("ticker")[["status", "cluster", "ttt", "garp", "dip", "hv20", "r20"]]
-    board = base.join(s, how="left")
-    hp = pick_hits(hits, 21, 0.03, "UP")
-    if not hp.empty:
-        board = board.join(hp[["p_hit", "p_term", "gbm_hit"]], how="left")
-    board = board[~board.index.isin(refuse)].sort_values("composite", ascending=False).head(25).reset_index()
-    show_df(board, column_config={
-        "composite": st.column_config.ProgressColumn("Composite pct", min_value=0, max_value=100, format="%.0f"),
-        **{f"cat_{c}": st.column_config.NumberColumn(c, format="%.0f") for c in CAT_ORDER},
-        "hv20": st.column_config.NumberColumn("HV20", format="percent"),
-        "r20": st.column_config.NumberColumn("20d", format="percent"),
-        "p_hit": st.column_config.NumberColumn("P touch +3% 21d", format="percent"),
-        "p_term": st.column_config.NumberColumn("P close >= +3% 21d", format="percent"),
-        "gbm_hit": st.column_config.NumberColumn("GBM touch", format="percent")})
-    note("Composite is a daily cross-sectional percentile (70 = top 30% of this universe), not a probability. "
-         "Touch and close probabilities are this name's own history in its current cluster state (MATCH).")
+    # ── B · NAMES IN PLAY ───────────────────────────────────────────────────
+    sec("B · Names in play")
+    # Auto-fill Luk top-10 on hub if empty and we have bars (cheap list scan); whole-market only on button/toggle refresh
+    luk = ss.get("wr_luk_top") or {}
+    if (not luk.get("rows")) and ab is not None and not ss.get("_wr_luk_autoload_tried"):
+        ss["_wr_luk_autoload_tried"] = True
+        try:
+            wr_build_luk_premarket(cfg, ab, bars, bench_bars, whole=False, n=10)
+            luk = ss.get("wr_luk_top") or {}
+        except Exception as e:
+            note(f"Luk autoload skipped: {type(e).__name__}: {e}")
+    pack = ss.get("brief_top") or {}
+    brief_rows = list(pack.get("rows") or [])
+    luk_rows = list(luk.get("rows") or [])
+    luk_panel = str(luk.get("panel") or ("list" if luk_rows else "n/a"))
+    st.caption(f"Brief pack: {'loaded list' if brief_rows else 'empty'} · Luk Premarket: {luk_panel}"
+               + (" · whole-market panel" if luk.get("whole") else " · list panel"))
+    filt = st.radio("Show", ["Both", "Brief", "Luk"], horizontal=True, key="wr_name_src",
+                    help="Merged Luk Premarket + Brief Setups. Use Build / refresh above if a side is empty.")
+    merged, seen = [], set()
+    if filt in ("Both", "Brief"):
+        for r in brief_rows:
+            t = str(r.get("ticker") or "")
+            if not t or t in seen:
+                continue
+            seen.add(t)
+            merged.append({"ticker": t, "src": "Brief", "tier": str(r.get("tier") or ""),
+                           "signal": str(r.get("signal") or r.get("family") or ""),
+                           "status": str(r.get("status") or ""), "rank": _n(r.get("rank"), np.nan),
+                           "move": np.nan, "ep_gap": "", "trigger": _n(r.get("trigger"), np.nan),
+                           "stop": _n(r.get("stop"), np.nan)})
+    if filt in ("Both", "Luk"):
+        for r in luk_rows[:10] if filt == "Both" else luk_rows:
+            t = str(r.get("ticker") or "")
+            if not t:
+                continue
+            if t in seen:
+                for m in merged:
+                    if m["ticker"] == t:
+                        m["src"] = "Both"
+                        if not m.get("ep_gap") and r.get("ep_gap"):
+                            m["ep_gap"] = str(r.get("ep_gap") or "")
+                        if not np.isfinite(_n(m.get("move"), np.nan)) and np.isfinite(_n(r.get("move"), np.nan)):
+                            m["move"] = _n(r.get("move"), np.nan)
+                        break
+                continue
+            seen.add(t)
+            merged.append({"ticker": t, "src": "Luk", "tier": str(r.get("kind") or luk.get("kind") or "premarket"),
+                           "signal": str(r.get("status") or ""), "status": str(r.get("status") or ""),
+                           "rank": np.nan, "move": _n(r.get("move"), np.nan), "ep_gap": str(r.get("ep_gap") or ""),
+                           "trigger": _n(r.get("trigger"), np.nan), "stop": _n(r.get("stop"), np.nan)})
+    if not brief_rows and filt in ("Both", "Brief"):
+        note("Brief empty — press **Refresh Brief pack** (or open Brief → Setups).")
+    if not luk_rows and filt in ("Both", "Luk"):
+        note("Luk empty — press **Refresh Luk Premarket** (or open Brief → Luk).")
+    board = pd.DataFrame(merged)
+    pick_opts = list(board["ticker"]) if len(board) else []
+    default_pick = ss.get("today_pick") if ss.get("today_pick") in pick_opts else (pick_opts[0] if pick_opts else "")
+    c_pick, c_hint = st.columns([1.2, 3])
+    pick = c_pick.selectbox("Selected name (drives Seat + Plan)", options=[""] + pick_opts,
+                            index=([""] + pick_opts).index(default_pick) if default_pick in ([""] + pick_opts) else 0,
+                            key="wr_pick_sel")
+    if pick:
+        ss["today_pick"] = pick
+    else:
+        ss.pop("today_pick", None)
+    c_hint.caption("One name pins C–D. Luk table on the hub is Premarket top-10 (whole-market toggle above).")
+    if len(board):
+        view = board[["ticker", "src", "tier", "signal", "status", "rank", "move", "ep_gap", "trigger", "stop"]].copy()
+        for c_ in ("signal", "status", "tier", "ep_gap", "src"):
+            if c_ in view:
+                view[c_] = view[c_].map(lambda x: wr_clean(x, "")).astype(str)
+        # Leave numeric NaNs as blank cells (Streamlit's "None" chips are worse than empty)
+        show_df(view, height=min(360, 40 + 32 * min(len(view), 18)),
+                column_config={
+                    "rank": st.column_config.NumberColumn(format="%.1f"),
+                    "move": st.column_config.NumberColumn("move / gap", format="percent"),
+                    "trigger": st.column_config.NumberColumn(format="%.2f"),
+                    "stop": st.column_config.NumberColumn(format="%.2f"),
+                    "ep_gap": st.column_config.TextColumn("EP / status")})
+    else:
+        note("No names in play yet for this filter.")
+    st.info("Open in **Brief → Today's brief / Setups / Luk** for full cards. " + surv + ".")
+
+    # ── C · SEAT ────────────────────────────────────────────────────────────
+    sec("C · Seat")
+    pick = ss.get("today_pick") or ""
+    seat_verb, seat_tone = "NO SEAT", "bad"
+    pk_row = None
+    aw_failed = False
+    bottom = False
+    n_paths = 0
+    if not pick:
+        note("Pick a name in band B — or refresh Brief/Luk first.")
+    else:
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown(f"**{pick}** · process seat · *list panel*")
+            rec = ss.get("_pk")
+            if not rec:
+                note("Plinko missing — press **Build Plinko** above.")
+            else:
+                try:
+                    H, S = rec["H"], rec["S"]
+                    day = S["trend"].index[-1]
+                    pbn = rec.setdefault("paths_by_n", {})
+                    paths = pbn.get(PK_MIN_N)
+                    if paths is None:
+                        paths = pk_paths(H["D"], min_n=PK_MIN_N)
+                        pbn[PK_MIN_N] = paths
+                    n_paths = len(paths) if paths is not None else 0
+                    if "paths_all" not in rec:
+                        rec["paths_all"] = pk_paths(H["D"], min_n=1, min_dates=1)
+                    NR = pk_name_rows(S, H, paths, day, [pick], paths_all=rec["paths_all"])
+                    if len(NR):
+                        pk_row = NR.iloc[0]
+                        bottom = wr_rank_bottom_decile(str(pk_row.get("rank") or ""), n_paths)
+                        er = _n(pk_row.get("er"), np.nan)
+                        er_xs = _n(pk_row.get("er_xs"), np.nan)
+                        tone = "good" if np.isfinite(er) and er > 0 else ("bad" if np.isfinite(er) and er < 0 else "")
+                        kpi_row([kpi_html("Route", str(pk_row.get("rank") or "—"), str(pk_row.get("route") or "")[:90],
+                                          "bad" if bottom else tone),
+                                 kpi_html("E[R]", f"{er:+.2f}" if np.isfinite(er) else "n/a",
+                                          f"xs {er_xs:+.2f}; {pk_row.get('state') or ''}" if np.isfinite(er_xs) else str(pk_row.get("state") or ""),
+                                          "bad" if bottom else tone),
+                                 kpi_html("Mix", f"{_n(pk_row.get('p_run'), np.nan):.0f}% run" if np.isfinite(_n(pk_row.get('p_run'), np.nan)) else "—",
+                                          f"{_n(pk_row.get('p_cut'), np.nan):.0f}% cut · {int(_n(pk_row.get('trades'), 0))} trades"
+                                          if np.isfinite(_n(pk_row.get("p_cut"), np.nan)) else f"{int(_n(pk_row.get('trades'), 0))} trades")])
+                        if bottom:
+                            warnbox(f"WORST-PATH: {pick} sits in the bottom decile of ranked plinko routes "
+                                    f"({pk_row.get('rank')}). Prefer another name or size down.")
+                    else:
+                        note(f"{pick}: no plinko seat that session.")
+                except Exception as e:
+                    warnbox(f"Plinko seat: {type(e).__name__}: {e}")
+            st.caption("Open in **Stocks → Process plinko**. Plinko history = today's loaded list (survivorship).")
+        with c2:
+            st.markdown(f"**{pick}** · AVWAP + 30m")
+            aw_failed, aw_lines = wr_seat_avwap_30m(pick, ab, ss)
+            # One short block only — never dump the AVWAP row (None/NaN cells become a chip wall in Streamlit)
+            if not aw_lines:
+                note("AVWAP/30m: nothing to show — press Check 30m for pick, or need bars.")
+            else:
+                for ln in aw_lines:
+                    (warnbox if (aw_failed and ln.startswith("AVWAP")) else note)(ln)
+            st.caption("Open in **Stocks → VWAP / 30-min pivots**.")
+        seat_verb, seat_tone = wr_seat_verb(pk_row, aw_failed, bottom)
+        kpi_row([kpi_html("Seat", seat_verb, f"{pick} · process + AVWAP", seat_tone)])
+
+    # ── D · PLAN ────────────────────────────────────────────────────────────
+    sec("D · Plan")
+    pick = ss.get("today_pick") or ""
+    nl = ss.get("nar_last")
+    if not pick:
+        note("Pick a name in band B for entry / stop / size.")
+    else:
+        plan = next((r for r in brief_rows if str(r.get("ticker")) == pick), None)
+        luk_hit = next((r for r in luk_rows if str(r.get("ticker")) == pick), None)
+        risk_lbl = (mc or {}).get("risk") or "Medium"
+        plan_verb, plan_tone = wr_plan_verb(plan, luk_hit, risk_lbl, seat_verb)
+        items = [kpi_html("Plan", plan_verb, "HOLD / TRIM / CUT / WATCH / NO SEAT", plan_tone)]
+        if plan:
+            trig, stop = _n(plan.get("trigger"), np.nan), _n(plan.get("stop"), np.nan)
+            risk_pct = (trig - stop) / trig * 100 if np.isfinite(trig) and np.isfinite(stop) and trig > 0 else np.nan
+            items += [kpi_html("Setup", str(plan.get("signal") or plan.get("family") or "—"),
+                               f"{plan.get('tier') or ''} · {plan.get('status') or ''}", "info"),
+                      kpi_html("Trigger", f"{trig:,.2f}" if np.isfinite(trig) else "n/a", "Brief Setups buy stop"),
+                      kpi_html("Stop", f"{stop:,.2f}" if np.isfinite(stop) else "n/a",
+                               f"risk {risk_pct:.1f}%" if np.isfinite(risk_pct) else "from the scan")]
+        if luk_hit and luk_hit.get("kind") == "fade":
+            trig, stop = _n(luk_hit.get("trigger"), np.nan), _n(luk_hit.get("stop"), np.nan)
+            items.append(kpi_html("Fade short", f"{trig:,.2f}" if np.isfinite(trig) else "—",
+                                  f"stop {stop:,.2f}" if np.isfinite(stop) else str(luk_hit.get("status") or ""), "warn"))
+        items.append(kpi_html("Size hint", BRIEF_SIZE.get(risk_lbl, ""),
+                              f"market risk {risk_lbl} · playbook stays external",
+                              {"Low": "good", "Medium": "warn", "High": "bad"}.get(risk_lbl, "")))
+        kpi_row(items)
+        if not plan and not (luk_hit and luk_hit.get("kind") == "fade"):
+            note(f"{pick}: no Brief plan cached — Refresh Brief pack, or use Luk/AVWAP levels.")
+        cautions = []
+        if bottom:
+            cautions.append("Bottom-decile plinko route.")
+        if mc and mc["risk"] == "High":
+            cautions.append("Tape risk High: quarter size or cash.")
+        if clim and str(clim["h"]["sticky"]) == "CRISIS":
+            cautions.append("Climate CRISIS.")
+        if nl and (nl.get("unwind") or nl.get("tag") in NAR_RISK_OFF):
+            cautions.append(f"Narrative {nl.get('tag')}" + (" + yen unwind" if nl.get("unwind") else ""))
+        if cautions:
+            warnbox(" · ".join(cautions))
+        st.info("Open in **Brief → Setups**. Playbook external. " + surv + ".")
+
+    # ── E · OPEN BOOK ───────────────────────────────────────────────────────
+    sec("E · Open book · To-do")
+    book = load_book()
+    rows0 = pos_book_rows(book)
+    if ab is None:
+        note("Load the universe to read open positions against the plan.")
+    elif rows0.empty or not rows0["ticker"].isin(ab["P"]["close"].columns).any():
+        note("No saved share positions in the loaded list. Open **Positions** to add rows.")
+        st.info("Open in **Positions** for hold / trim / swap.")
+    else:
+        try:
+            pos = rows0[rows0["ticker"].isin(ab["P"]["close"].columns)].copy()
+            pl = sim_plan_of(ss)
+            run = (ss.get("lg_res") or {}).get("runs", {}).get("list")
+            prm_l = dict(run["prm"]) if run else lg_state_params()[2]
+            rules = sim_trade_rules({**prm_l, "sim_plan": pl}, next(iter(LG_SETUPS)))
+            tag = zlib.crc32(repr(("wr_todo", sorted(pl.items()))).encode())
+            psig = zlib.crc32(pos.to_csv(index=False).encode())
+            Sx = memo(("wr_pos", str(ab["asof"]), psig, tag), lambda: pos_status(ab["P"], pos, rules))
+            good = Sx[Sx["action"] != "n/a"] if len(Sx) else Sx
+            todo = good[good["action"] != "hold"] if len(good) else good
+            holds = good[good["action"] == "hold"] if len(good) else good
+            if len(todo):
+                T = todo.assign(act=todo["actions"].map(lambda a_: " + ".join(POS_ACTIONS.get(x, x) for x in a_)))
+                cols = [c for c in ("ticker", "act", "days", "open_r", "last", "stop_now", "plan_stop", "why") if c in T.columns]
+                show_df(T[cols], height=min(320, 40 + 32 * len(T)),
+                        column_config={"act": st.column_config.TextColumn("action", width="medium"),
+                                       "open_r": st.column_config.NumberColumn(format="%+.2f"),
+                                       "last": st.column_config.NumberColumn(format="%.2f"),
+                                       "stop_now": st.column_config.NumberColumn(format="%.2f"),
+                                       "plan_stop": st.column_config.NumberColumn(format="%.2f"),
+                                       "why": st.column_config.TextColumn(width="large")})
+            else:
+                note("Nothing to do on open shares — plan says HOLD.")
+            if len(holds):
+                note("Holding: " + ", ".join(holds["ticker"].astype(str)))
+            bad = Sx[Sx["action"] == "n/a"] if len(Sx) else Sx
+            if len(bad):
+                note("Not read: " + "; ".join(f"{r_['ticker']}: {r_['why']}" for _, r_ in bad.iterrows()))
+        except Exception as e:
+            warnbox(f"Open book: {type(e).__name__}: {e}")
+        st.info("Open in **Positions** for continuation odds and hold-or-swap.")
+
+    with st.expander("Alpha shortlist (composite · demoted)"):
+        flow = ss.get("flow")
+        items = []
+        if ab is not None:
+            try:
+                tm = memo(("tl_cmd", str(ab["asof"]), ab["P"]["close"].shape[1]), lambda: tl_metrics(ab["P"]))
+                items.append(kpi_html("LaunchPads", int(tm["lp_now"].sum()),
+                                      f"full {int((tm['lp_type'] == 'full').sum())}, short {int((tm['lp_type'] == 'short').sum())}"))
+            except Exception:
+                pass
+        br = ss.get("breadth_res")
+        if br is not None and len(br.get("b", [])):
+            bl = br["b"].iloc[-1]
+            items.append(kpi_html("Breadth", f"{pct(bl['pct_above_50'])} > 50d", f"McClellan {_n(bl['mcclellan']):+.0f}",
+                                  "good" if _n(bl["mcclellan"]) > 0 else "bad"))
+        items.append(kpi_html("Flow tape", flow["regime"] if flow else "not run",
+                              "unsigned" if flow and not flow.get("side_available") else ("run Flow tape" if not flow else "signed"),
+                              "warn" if flow else ""))
+        if items:
+            kpi_row(items)
+        if ab is None or stack is None:
+            note("Load ≥10 names for the shortlist.")
+        else:
+            snap = ab["snap"]
+            base = snap[["composite"] + [f"cat_{c}" for c in CAT_ORDER]].copy()
+            base.index.name = "ticker"
+            s = stack.set_index("ticker")[["status", "cluster", "ttt", "garp", "dip", "hv20", "r20"]]
+            board2 = base.join(s, how="left")
+            hp = pick_hits(hits, 21, 0.03, "UP")
+            if not hp.empty:
+                board2 = board2.join(hp[["p_hit", "p_term", "gbm_hit"]], how="left")
+            board2 = board2[~board2.index.isin(refuse)].sort_values("composite", ascending=False).head(25).reset_index()
+            show_df(board2, column_config={
+                "composite": st.column_config.ProgressColumn("Composite pct", min_value=0, max_value=100, format="%.0f"),
+                **{f"cat_{c}": st.column_config.NumberColumn(c, format="%.0f") for c in CAT_ORDER},
+                "hv20": st.column_config.NumberColumn("HV20", format="percent"),
+                "r20": st.column_config.NumberColumn("20d", format="percent"),
+                "p_hit": st.column_config.NumberColumn("P touch +3% 21d", format="percent"),
+                "p_term": st.column_config.NumberColumn("P close >= +3% 21d", format="percent"),
+                "gbm_hit": st.column_config.NumberColumn("GBM touch", format="percent")})
+
 
 
 def render_climate(clim, err, term_info, ilm=None, fred=None) -> None:
@@ -16828,7 +17853,7 @@ SCREEN_DEFAULTS = {"sc_fip": "any", "sc_fip_share": 33, "sc_near8_on": False, "s
                    "sc_ins": False, "sc_news": -1.0, "sc_f": 0, "sc_gp": -0.2, "sc_tr": [],
                    "sc_lp": "off", "sc_lp_recent": 0, "sc_lp_risk_on": False, "sc_lp_risk": 3.0, "sc_lp_late": False,
                    "sc_lp_r200": False, "sc_lp_group": 0, "sc_p3": False, "sc_hve": False, "sc_veh": [],
-                   "sc_vw_state": [], "sc_vw_setup": False, "sc_vw_hi": -50.0, "sc_lev": False,
+                   "sc_vw_state": [], "sc_vw_setup": False, "sc_vw_hi": -50.0,
                    **{f"sc_cat_{c}": 0 for c in CAT_ORDER}}
 
 
@@ -16951,13 +17976,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         df = df.join(awS[[c_ for c_ in AW_SCREEN_COLS if c_ in awS]], how="left")
     except Exception as e:
         warnbox(f"VWAP: {type(e).__name__}: {e}")
-    lev_p = lev_prefs()
-    try:                                                 # leveraged funds (Stocks > Leveraged)
-        lvM = lev_map(lev_catalog(), list(df.index), lev_p)
-        if len(lvM):
-            df = df.join(lvM[["lev_txt", "lev_long", "lev_long_dv"]], how="left")
-    except Exception as e:
-        warnbox(f"Leveraged: {type(e).__name__}: {e}")
     mc_post = mc_posture(clim)
     mc_fav, _ = mc_favored(mc_post)
     rk_now = st.session_state.get("ranker_today") or {}
@@ -17055,8 +18073,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
     with st.expander("Shares or options? (vehicle call)", expanded=bool(st.session_state.get("sc_veh"))):
         cc = st.columns(4)
         veh_sel = cc[0].multiselect("Vehicle", VEHICLES, key="sc_veh")
-        lev_only = cc[0].checkbox("Has a leveraged fund", key="sc_lev",
-                                  help="A daily 2x or 3x long fund on the name at your liquidity floor (Stocks > Leveraged).")
         cc[1].number_input("Min daily options volume", 0, 1_000_000, step=500, key="sc_veh_opt",
                            help="From the Barchart export's options-volume column. Without it, liquidity is assumed "
                                 "from stock dollar volume (>= $50M a day and price >= $15).")
@@ -17226,8 +18242,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         m &= df["tl_hve_age"].fillna(999) <= 15
     if veh_sel and "vehicle" in df:
         m &= df["vehicle"].isin(veh_sel)
-    if lev_only and "lev_long" in df:
-        m &= df["lev_long"].fillna("").astype(str) != ""
     if vw_state and "vw_state" in df:
         m &= df["vw_state"].isin(vw_state)
     if vw_setup and "vw_setup_key" in df:
@@ -17274,8 +18288,7 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         mc_cols = ["mc_setup", "mc_setup_age", "mc_risk_pct", "mc_state", "mc_macdv", "mc_imp", "mc_tide"]
         vw_cols = ["vw_state", "vw_setup", "vw_setup_age", "vw_pos_hi", "vw_pos_lo"]
         vw_on = bool(vw_state) or bool(vw_setup) or vw_hi_min > -50 or sort_col in ("vw_setup_age", "vw_pos_hi")
-        lev_cols = ["lev_txt"] if (lev_p.get("lev_prefer") or lev_only) else []
-        cols = ["name", "theme", "composite", "rk_p", "rk_cons"] + lev_cols + (mc_cols if mc_active(mcf) else []) + (vw_cols if vw_on else []) + [f"cat_{c}" for c in CAT_ORDER] + [
+        cols = ["name", "theme", "composite", "rk_p", "rk_cons"] + (mc_cols if mc_active(mcf) else []) + (vw_cols if vw_on else []) + [f"cat_{c}" for c in CAT_ORDER] + [
             "fip", "fip_id", "pret_12_1", ext_col, "e8_rising", "peer_rs", "rs_nh_252", "in_8w_pocket",
             "chartmaster_pullback", "boxtrader_trigger", "pct_of_52w_high", "ret_1m", "rvol", "quiet_acc_days",
             "ep9_age", "adr20", "spread_bp", "ud50", "cluster", "ttt", "garp", "dip", "p_touch_3_21", "resid_mom_pct", "beta", "obv_slope", "cmf20",
@@ -17323,7 +18336,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
                                "mc_state": st.column_config.TextColumn("MACD-V state"), "mc_macdv": P("MACD-V", format="%+.0f"),
                                "mc_imp": st.column_config.TextColumn("impulse"), "mc_tide": st.column_config.TextColumn("weekly tide"),
                                "vw_state": st.column_config.TextColumn("AVWAP state"),
-                               "lev_txt": st.column_config.TextColumn("Leveraged fund", help="The daily long fund the lab would use (Stocks > Leveraged)."),
                                "vw_setup": st.column_config.TextColumn("VWAP setup", width="medium"),
                                "vw_setup_age": P("VWAP age", format="%.0f"),
                                "vw_pos_hi": P("vs AVWAP from high %", format="%+.1f"), "vw_pos_lo": P("vs AVWAP from low %", format="%+.1f")})
@@ -29457,12 +30469,12 @@ def aw_snapshot(A: Dict[str, Any], P: Dict[str, pd.DataFrame], recent: int = AW_
     for j_, k_ in enumerate(keys):
         out[f"vw_{k_}_age"] = ages[:, j_] if len(cols) else []
     ages = np.where(ages <= recent, ages, np.nan)
-    best, best_age, trig, stop, done = [], [], [], [], []
+    best, best_age, trig, stop, done, failed = [], [], [], [], [], []
     n = len(c)
     for j, tk in enumerate(cols):
         row = ages[j] if len(cols) else np.array([])
         if not np.isfinite(row).any():
-            best.append(""), best_age.append(np.nan), trig.append(np.nan), stop.append(np.nan), done.append("")
+            best.append(""), best_age.append(np.nan), trig.append(np.nan), stop.append(np.nan), done.append(""), failed.append(False)
             continue
         kk = int(np.nanargmin(row))
         k_, a_ = keys[kk], float(row[kk])
@@ -29475,13 +30487,16 @@ def aw_snapshot(A: Dict[str, Any], P: Dict[str, pd.DataFrame], recent: int = AW_
         d_ = ""
         if len(after) and float(after.max()) > hi_:
             d_ = f"triggered {str(after.index[int(np.argmax(after.to_numpy() > hi_))])[:10]}"
-        best.append(k_), best_age.append(a_), trig.append(hi_), stop.append(s_), done.append(d_)
+        # any close after the signal under the stop (not only the last bar: a stop-then-recover still failed)
+        after_c = c[tk].iloc[i + 1:].to_numpy(float)
+        failed_ = bool(np.isfinite(s_) and len(after_c) and np.nanmin(after_c) <= s_)
+        best.append(k_), best_age.append(a_), trig.append(hi_), stop.append(s_), done.append(d_), failed.append(failed_)
     out["vw_setup_key"], out["vw_setup_age"] = best, best_age
     out["vw_setup"] = [AW_SETUPS.get(k_, "") for k_ in best]
     out["vw_trigger"], out["vw_stop"], out["vw_triggered"] = trig, stop, done
     with np.errstate(invalid="ignore", divide="ignore"):
         out["vw_risk_pct"] = (out["vw_trigger"] - out["vw_stop"]) / out["vw_trigger"] * 100
-    out["vw_failed"] = (out["vw_setup_key"] != "") & (last(c).astype(float) <= out["vw_stop"])   # closed under its stop since
+    out["vw_failed"] = failed
     return out
 
 
@@ -29759,870 +30774,6 @@ def render_aw(cfg, ab: Optional[Dict[str, Any]]) -> None:
     with st.expander("How the anchored VWAP tab works"):
         st.markdown(AW_GUIDE)
 
-
-# ══════════════════════════════════════════════════════════════════
-#  LEVERAGED FUNDS  (Stocks > Leveraged; a line on the Brief's setup cards; a Screener column and filter)
-#  Daily-reset leveraged and inverse ETFs / ETNs: index and sector funds (TQQQ, SOXL, LABU...) and single-stock funds
-#  (NVDL, TSLL, MUU...). The catalogue is parsed from fund names, so it stays current without a hand-kept list:
-#    - Massive: every active ETF and ETN from /v3/reference/tickers, with the last session's dollar volume from the
-#      grouped daily bars; cached in data/lev_funds.csv and refreshed on demand (a week old = stale);
-#    - otherwise the built-in seed below (the most traded ~270 as of 2026-11-10), plus any CSV you load (a
-#      financecharts.com or other screener export with a symbol and a name column).
-#  A fund's return over one day is L x the underlying's; over longer it drifts by the variance drag. For a
-#  daily-reset fund the log return over t days is about L x (underlying log return) - (L^2 - L) / 2 x sigma^2 x t
-#  (Cheng & Madhavan 2009, "The Dynamics of Leveraged and Inverse Exchange-Traded Funds"; Avellaneda & Zhang 2010,
-#  "Path-dependence of leveraged ETF returns"). So: fine for a swing of days to a few weeks in a trending name, costly
-#  held through chop.
-# ══════════════════════════════════════════════════════════════════
-LEV_FILE = HERE / "data" / "lev_funds.csv"
-LEV_PREFS_FILE = HERE / "data" / "lev_prefs.json"
-LEV_STALE_DAYS = 7
-LEV_SEED_ASOF = "2026-11-10"
-LEV_COLS = ["ticker", "name", "issuer", "lev", "side", "under", "under_label", "kind", "reset", "dv_m", "asof", "src"]
-LEV_DEFAULTS = {"lev_prefer": True, "lev_min_dv": 5.0, "lev_max": 3.0, "lev_hold": 10, "lev_single_max": 2.0}
-LEV_ISSUERS = ("Direxion", "ProShares", "GraniteShares", "Tradr", "T-Rex", "T-REX", "Defiance", "Leverage Shares",
-               "MicroSectors", "Corgi", "Volatility Shares", "Roundhill", "Teucrium", "MAX", "USCF", "Kurv", "AXS")
-LEV_ALIAS = {"NVIDIA": "NVDA", "TESLA": "TSLA", "ALPHABET": "GOOGL", "SPACEX": "SPCX", "AMAZON": "AMZN", "APPLE": "AAPL",
-             "MICROSOFT": "MSFT", "META": "META", "NETFLIX": "NFLX", "PALANTIR": "PLTR", "COINBASE": "COIN",
-             "BRKB": "BRK.B", "SK HYNIX": "SK hynix (Korea)"}
-LEV_OVERRIDE = {"SVXY": -0.5, "UVXY": 1.5}            # funds whose names don't state their leverage correctly
-# Index, sector, commodity and crypto funds: the first pattern that matches the name names the reference ETF (what
-# the fund levers) so its trend can be read from the lab's own bars.
-LEV_INDEX_MAP: List[Tuple[str, str, str, str]] = [
-    (r"semiconductors? top 5", "SOXX", "Semiconductors (top 5)", "sector"), (r"semiconductor", "SOXX", "Semiconductors", "sector"),
-    (r"magnificent 7", "MAGS", "Magnificent 7", "index"), (r"fang", "FNGS", "FANG+", "index"),
-    (r"nasdaq[- ]?100|\bqqq\b|innovation 100|\bxndu\b", "QQQ", "Nasdaq-100", "index"),
-    (r"s&p 500 high beta", "SPHB", "S&P 500 high beta", "index"), (r"s&p 500 equal weight", "RSP", "S&P 500 equal weight", "index"),
-    (r"s&p ?500|\bspy\b", "SPY", "S&P 500", "index"), (r"smallcap ?600", "IJR", "S&P small-cap 600", "index"),
-    (r"russell ?2000|small ?cap", "IWM", "Russell 2000", "index"),
-    (r"mid-?cap", "MDY", "S&P mid-cap", "index"), (r"dow jones internet", "FDN", "Internet", "sector"),
-    (r"dow ?30|dow jones industrial|\bdow\b", "DIA", "Dow 30", "index"),
-    (r"biotech", "XBI", "Biotech", "sector"), (r"health ?care", "XLV", "Health care", "sector"),
-    (r"regional banks", "KRE", "Regional banks", "sector"), (r"financial", "XLF", "Financials", "sector"),
-    (r"oil & gas exp", "XOP", "Oil & gas E&P", "sector"), (r"big oil", "XLE", "Big oil", "sector"), (r"energy", "XLE", "Energy", "sector"),
-    (r"junior gold miners", "GDXJ", "Junior gold miners", "sector"), (r"gold miners", "GDX", "Gold miners", "sector"),
-    (r"homebuilders", "XHB", "Homebuilders", "sector"), (r"real estate", "IYR", "Real estate", "sector"),
-    (r"retail", "XRT", "Retail", "sector"), (r"technology", "XLK", "Technology", "sector"),
-    (r"aerospace|defense", "ITA", "Aerospace & defense", "sector"), (r"utilities", "XLU", "Utilities", "sector"),
-    (r"industrial", "XLI", "Industrials", "sector"), (r"consumer discretionary", "XLY", "Consumer discretionary", "sector"),
-    (r"consumer staples", "XLP", "Consumer staples", "sector"), (r"communication", "XLC", "Communication", "sector"),
-    (r"materials", "XLB", "Materials", "sector"), (r"transport", "IYT", "Transports", "sector"),
-    (r"ai and big data|artificial intelligence", "AIQ", "AI", "sector"), (r"cyber", "CIBR", "Cybersecurity", "sector"),
-    (r"cloud", "SKYY", "Cloud", "sector"), (r"\bdram\b", "DRAM", "Memory (DRAM)", "sector"),
-    (r"china internet", "KWEB", "China internet", "intl"), (r"ftse +china|\bchina\b", "FXI", "China", "intl"),
-    (r"south korea|\bkorea\b", "EWY", "South Korea", "intl"), (r"japan", "EWJ", "Japan", "intl"), (r"brazil", "EWZ", "Brazil", "intl"),
-    (r"emerging", "EEM", "Emerging markets", "intl"), (r"india", "INDA", "India", "intl"), (r"europe", "VGK", "Europe", "intl"),
-    (r"all world|world stock", "ACWI", "World", "intl"), (r"eafe", "EFA", "Developed ex-US", "intl"),
-    (r"20\+ year treasury", "TLT", "20+ year Treasuries", "rates"), (r"7-10 year", "IEF", "7-10 year Treasuries", "rates"),
-    (r"high yield", "HYG", "High yield", "rates"),
-    (r"bitcoin", "IBIT", "Bitcoin", "crypto"), (r"\bether\b|ethereum", "ETHA", "Ether", "crypto"), (r"solana", "SOL", "Solana", "crypto"),
-    (r"\bxrp\b", "XRP", "XRP", "crypto"), (r"\bvix\b", "VIXY", "VIX futures", "vol"),
-    (r"crude|\boil\b", "USO", "Crude oil", "commodity"), (r"natural gas", "UNG", "Natural gas", "commodity"),
-    (r"copper", "CPER", "Copper", "commodity"), (r"palladium", "PALL", "Palladium", "commodity"),
-    (r"platinum", "PPLT", "Platinum", "commodity"), (r"\bgold\b", "GLD", "Gold", "commodity"), (r"silver", "SLV", "Silver", "commodity")]
-LEV_SINGLE_PATS = [r"\b\d+(?:\.\d+)?x\s+(?:long|short|inverse)\s+([A-Za-z][A-Za-z0-9.&\- ]*?)\s+(?:daily|monthly|quarterly|weekly)\b",
-                   r"daily target \d+(?:\.\d+)?x\s+(?:long|short)\s+([A-Za-z0-9.]+)",
-                   r"direxion dail+y ([A-Z]{1,5}) (?:bull|bear) \d", r"corgi ([A-Za-z][A-Za-z ]*?) 2x daily"]
-LEV_NOT_LEV = r"duration|income|bond(?! index)|buffer|maturity|fixed income|ultra-short|ultrashort (?:treasury|income|bond)|accumulator|short[- ]term(?! futures)"
-LEV_SEED = """
-SOXL|Direxion Daily Semiconductor Bull 3X ETF|11930.7
-SOXS|Direxion Daily Semiconductor Bear 3X ETF|5435.0
-TQQQ|ProShares  UltraPro QQQ|4501.5
-SQQQ|ProShares UltraPro Short QQQ|2376.5
-NVDL|GraniteShares ETF Trust GraniteShares 2x Long NVDA Daily ETF|1271.4
-RWM|ProShares Short Russell2000|1217.5
-SPDN|Direxion Daily S&P 500 Bear 1X ETF|798.2
-NVD|GraniteShares ETF Trust GraniteShares 2x Short NVDA Daily ETF|747.5
-PSQ|ProShares Short QQQ|580.7
-SNDQ|Tradr 2X Short SNDK Daily ETF|537.4
-MUU|Direxion Shares ETF Trust Direxion Daily MU Bull 2X ETF|521.9
-SPXL|Direxion Daily S&P 500  Bull 3x ETF|495.9
-QLD|ProShares Ultra QQQ|463.1
-SPXS|Direxion Daily S&P 500 Bear 3x ETF|407.9
-AMDL|GraniteShares 2x Long AMD Daily ETF|405.3
-SNXX|Tradr 2X Long SNDK Daily ETF|403.0
-KORU|Direxion Daily MSCI South Korea Bull 3X ETF|396.1
-SH|ProShares Short S&P500|376.4
-UPRO|ProShares UltraPro S&P 500|372.5
-QID|ProShares UltraShort QQQ|364.4
-SPXU|ProShares UltraPro Short S&P 500|337.7
-SSO|ProShares Ultra S&P500|331.3
-SDS|ProShares UltraShort S&P500|283.1
-TSLL|Direxion Shares ETF Trust Direxion Daily TSLA Bull 2X ETF|281.1
-TNA|Direxion Daily Small Cap Bull 3x ETF|273.3
-DOG|ProShares Short Dow30|231.3
-MSTZ|T-Rex 2X Inverse MSTR Daily Target ETF|229.4
-GDXU|MicroSectors Gold Miners 3x Leveraged ETN|225.7
-TZA|Direxion Daily Small Cap Bear 3x ETF|212.3
-ERY|Direxion Daily Energy Bear 2X ETF|206.8
-TSLG|Leverage Shares 2X Long TSLA Daily ETF|206.1
-SPCH|Leverage Shares 2X Long SPCX Daily ETF|187.5
-UVXY|ProShares Ultra VIX Short-Term Futures ETF|179.7
-NVDX|T-Rex 2X Long NVIDIA Daily Target ETF|164.8
-SBIT|ProShares UltraShort Bitcoin ETF|153.0
-TECL|Direxion Daily Technology Bull 3x ETF|147.6
-NVDU|Direxion Shares ETF Trust Direxion Daily NVDA Bull 2X ETF|143.2
-AMZD|Direxion Shares ETF Trust Direxion Daily AMZN Bear 1X ETF|137.8
-CORD|T-REX 2X Inverse CRWV Daily Target ETF|127.0
-BTCZ|T-Rex 2X Inverse Bitcoin Daily Target ETF|125.0
-NUGT|Direxion Daily Gold Miners Index Bull 2X ETF|123.5
-TMF|Direxion Daily 20+ Year Treasury Bull 3X ETF|122.3
-TMV|Direxion Daily 20+ Year Treasury Bear 3X ETF|120.0
-MSFU|Direxion Shares ETF Trust Direxion Daily MSFT Bull 2X ETF|109.8
-UVIX|2x Long VIX Futures ETF|105.5
-RAM|Roundhill T-REX 2X Long DRAM Daily Target ETF|102.4
-MSTU|T-Rex 2X Long MSTR Daily Target ETF|98.5
-SVIX|-1x Short VIX Futures ETF|97.2
-SSPC|Leverage Shares 2X Short SPCX Daily ETF|96.2
-NVDQ|T-Rex 2X Inverse NVIDIA Daily Target ETF|96.1
-CRWG|Leverage Shares 2X Long CRWV Daily ETF|95.0
-BITX|2x Bitcoin ETF|93.0
-SNDU|T-REX 2X Long SNDK Daily Target ETF|91.8
-SDOW|ProShares UltraPro Short Dow 30|88.6
-LABD|Direxion Daily S&P Biotech Bear 3X ETF|84.0
-ETHU|2x Ether ETF|83.2
-UDOW|ProShares UltraPro Dow 30|81.6
-GGLL|Direxion Shares ETF Trust Direxion Daily GOOGL Bull 2X ETF|80.4
-NBIL|GraniteShares 2x Long NBIS Daily ETF|78.3
-USD|ProShares Ultra Semiconductors|78.2
-AVS|Direxion Shares ETF Trust Direxion Daily AVGO Bear 1X ETF|78.0
-MUD|Direxion Shares ETF Trust Direxion Daily MU Bear 1X ETF|76.4
-TSLQ|Investment Managers Series Trust II Tradr 2X Short TSLA Daily ETF|74.9
-MULL|GraniteShares 2x Long MU Daily ETF|73.4
-MSTX|Tidal Trust II Defiance Daily Target 2x Long MSTR ETF|73.2
-BMNU|T-REX 2X Long BMNR Daily Target ETF|72.5
-DXD|ProShares UltraShort Dow 30|72.1
-LABU|Direxion Daily S&P Biotech Bull 3X ETF|68.9
-AAPD|Direxion Shares ETF Trust Direxion Daily AAPL Bear 1X ETF|67.2
-INTW|GraniteShares 2x Long INTC Daily ETF|67.2
-BEX|Tradr 2X Long BE Daily ETF|66.3
-MVLL|GraniteShares 2x Long MRVL Daily ETF|65.7
-RKLX|Defiance Daily Target 2X Long RKLB ETF|64.7
-AAOX|Tradr 2X Long AAOI Daily ETF|63.8
-FNGU|MicroSectors FANG+ 3x Leveraged ETNs due February 17, 2045|62.4
-JNUG|Direxion Daily Junior Gold Miners Index Bull 2X ETF|57.1
-AMZU|Direxion Shares ETF Trust Direxion Daily AMZN Bull 2X ETF|56.8
-LITX|Tradr 2X Long LITE Daily ETF|54.2
-DDM|ProShares Ultra Dow30|52.3
-SRTY|ProShares UltraPro Short Russell2000|51.5
-GDXD|MicroSectors Gold Miners -3x Inverse Leveraged ETN|46.8
-FAS|Direxion Daily Financial Bull 3x ETF|46.5
-METU|Direxion Shares ETF Trust Direxion Daily META Bull 2X ETF|46.2
-SPYU|MAX S&P 500 4x Leveraged ETN|44.8
-BITU|ProShares Ultra Bitcoin ETF|44.7
-SVXY|ProShares Short VIX Short-Term Futures ETF|44.5
-DUST|Direxion Daily Gold Miners Index Bear 2X ETF|42.5
-CONL|GraniteShares ETF Trust GraniteShares 2x Long COIN Daily ETF|42.4
-AXTX|Tradr 2X Long AXTI Daily ETF|42.3
-NAIL|Direxion Daily Homebuilders & Supplies Bull 3X ETF|42.2
-AVL|Direxion Shares ETF Trust Direxion Daily AVGO Bull 2X ETF|40.4
-ERX|Direxion Daily Energy Bull 2X ETF|40.0
-COHX|Tradr 2X Long COHR Daily ETF|38.8
-ASTX|Tradr 2X Long ASTS Daily ETF|37.3
-DRIP|Direxion Daily S&P Oil & Gas Exp. & Prod. Bear 2X ETF|36.3
-BEZ|Tradr 2X Short BE Daily ETF|35.7
-NBIZ|Tradr 2X Short NBIS Daily ETF|34.6
-SMCX|Defiance Daily Target 2X Long SMCI ETF|34.6
-SKUU|GraniteShares 2x Long SK Hynix Daily ETF|34.5
-NEBX|Tradr 2X Long NBIS Daily ETF|34.2
-IREZ|Tradr 2X Short IREN Daily ETF|33.7
-URTY|ProShares UltraPro Russell2000|33.5
-AMDD|Direxion Shares ETF Trust Direxion Daily AMD Bear 1X ETF|32.9
-SNDG|Leverage Shares 2X Long SNDK Daily ETF|32.6
-IREX|Tradr 2X Long IREN Daily ETF|32.1
-JDST|Direxion Daily Junior Gold Miners Index Bear 2X ETF|31.8
-SNK|GraniteShares 2x Short SpaceX Daily ETF|31.8
-NBIG|Leverage Shares 2X Long NBIS Daily ETF|31.1
-AMUU|Direxion Shares ETF Trust Direxion Daily AMD Bull 2X ETF|30.7
-BITI|ProShares Short Bitcoin ETF|30.6
-WDCX|Tradr 2X Long WDC Daily ETF|29.8
-SPCU|Defiance Daily Target 2X Long SPCX ETF|29.6
-HIMZ|Defiance Daily Target 2X Long HIMS ETF|29.5
-FAZ|Direxion Daily Financial Bear 3x ETF|29.3
-TSDD|GraniteShares ETF Trust GraniteShares 2x Short TSLA Daily ETF|28.6
-YINN|Direxion Daily FTSE  China Bull 3X ETF|28.6
-TSMX|Direxion Shares ETF Trust Direxion Daily TSM Bull 2X ETF|28.4
-CWVX|Tradr 2X Long CRWV Daily ETF|27.4
-NOWL|GraniteShares 2x Long NOW Daily ETF|27.4
-CRDU|Tradr 2X Long CRDO Daily ETF|27.2
-SKHX|Leverage Shares 2X Long SK Hynix Daily ETF|27.1
-AAOZ|Tradr 2X Short AAOI Daily ETF|25.7
-PTIR|GraniteShares 2x Long PLTR Daily ETF|23.9
-APPX|Tradr 2X Long APP Daily ETF|23.6
-TECS|Direxion Daily Technology Bear 3x ETF|22.7
-AEHG|Leverage Shares 2X Long AEHR Daily ETF|21.4
-SKDD|GraniteShares 2x Short SK Hynix Daily ETF|21.1
-NVDS|Investment Managers Series Trust II Tradr 1.5X Short NVDA Daily ETF|21.0
-DRN|Direxion Daily Real Estate Bull 3X ETF|20.6
-NVDD|Direxion Shares ETF Trust Direxion Daily NVDA Bear 1X ETF|19.6
-MSFD|Direxion Shares ETF Trust Direxion Daily MSFT Bear 1X ETF|19.4
-TWM|ProShares UltraShort Russell2000|19.3
-SMST|Tidal Trust II Defiance Daily Target 2x Short MSTR ETF|19.2
-AAPU|Direxion Shares ETF Trust Direxion Daily AAPL Bull 2X ETF|19.1
-DPST|Direxion Daily Regional Banks Bull 3X ETF|18.5
-SSG|ProShares UltraShort Semiconductors|18.3
-AVGX|Defiance Daily Target 2X Long AVGO ETF|17.1
-NVDG|Leverage Shares 2X Long NVDA Daily ETF|17.1
-UWM|ProShares Ultra Russell2000|17.1
-SOLT|2x Solana ETF|17.0
-TSLT|T-REX 2X Long Tesla Daily Target ETF|17.0
-BULZ|MicroSectors FANG & Innovation 3x Leveraged ETN|17.0
-MQQQ|Investment Managers Series Trust II Tradr 2X Long Innovation 100 Monthly ETF|16.8
-ETHD|ProShares UltraShort Ether ETF|16.6
-ETHT|ProShares Ultra Ether ETF|16.5
-GUSH|Direxion Daily S&P Oil & Gas Exp. & Prod. Bull 2X ETF|16.1
-OKLL|Defiance Daily Target 2x Long OKLO ETF|16.1
-IONX|Defiance Daily Target 2X Long IONQ ETF|15.9
-SPAL|GraniteShares 2x Long SpaceX Daily ETF|15.6
-APLX|Tradr 2X Long APLD Daily ETF|15.2
-TSLZ|T-Rex 2X Inverse Tesla Daily Target ETF|14.9
-TBT|ProShares Trust UltraShort Lehman 20+ Year Treasury|14.6
-SPCG|Tradr 2X Short SpaceX Daily ETF|14.4
-DLLL|GraniteShares 2x Long DELL Daily ETF|14.2
-PLTU|Direxion Shares ETF Trust Direxion Daily PLTR Bull 2X ETF|14.2
-LITZ|Tradr 2X Short LITE Daily ETF|14.1
-ORCX|Defiance Daily Target 2X Long ORCL ETF|14.1
-IONZ|Defiance Daily Target 2x Short IONQ ETF|13.9
-TSLR|GraniteShares ETF Trust GraniteShares 2x Long TSLA Daily ETF|13.9
-ORCU|Direxion Daily ORCL Bull 2X ETF|13.8
-SPCM|Tradr 2X Long SpaceX Daily ETF|13.7
-YANG|Direxion Daily FTSE China Bear 3X ETF|13.7
-FNGD|MicroSectors FANG+ Index -3X Inverse Leveraged ETNs due January 8, 2038|13.3
-LABX|Tradr 2X Long ALAB Daily ETF|13.0
-CWEB|Direxion Daily CSI China Internet Index Bull 2X ETF|12.8
-CRCG|Leverage Shares 2X Long CRCL Daily ETF|12.1
-RKLZ|Defiance Daily Target 2x Short RKLB ETF|12.1
-CIEG|Leverage Shares 2X Long CIEN Daily ETF|12.0
-NFXL|Direxion Shares ETF Trust Direxion Daily NFLX Bull 2X ETF|11.6
-PLTZ|Defiance Daily Target 2x Short PLTR ETF|11.6
-BABX|GraniteShares ETF Trust GraniteShares 2x Long BABA Daily ETF|11.5
-BEG|Leverage Shares 2x Long BE Daily ETF|11.4
-IONL|GraniteShares 2x Long IONQ Daily ETF|11.4
-AXTQ|Tradr 2X Short AXTI Daily ETF|11.2
-DFEN|Direxion Daily Aerospace & Defense Bull 3X ETF|10.7
-SOFX|Defiance Daily Target 2X Long SOFI ETF|10.4
-QBTX|Tradr 2X Long QBTS Daily ETF|10.3
-MRVU|Direxion Daily MRVL Bull 2X ETF|10.0
-TSXU|Direxion Daily Semiconductors Top 5 Bull 2X ETF|10.0
-CRCD|T-REX 2X Inverse CRCL Daily Target ETF|9.9
-DUG|ProShares UltraShort Energy|9.8
-RGTX|Defiance Daily Target 2X Long RGTI ETF|9.7
-AMDG|Leverage Shares 2X Long AMD Daily ETF|9.4
-COHH|Leverage Shares 2X Long COHR Daily ETF|9.4
-IREG|Leverage Shares 2X Long IREN Daily ETF|9.1
-TBF|ProShares Short 20+ Year Treasury ETF|9.1
-ONDL|Defiance Daily Target 2X Long ONDS ETF|9.0
-SPCQ|Defiance Daily Target 2X Short SPCX ETF|9.0
-RGTZ|Defiance Daily Target 2x Short RGTI ETF|8.8
-CRWU|T-REX 2X Long CRWV Daily Target ETF|8.6
-CURE|Direxion Daily Healthcare Bull 3X ETF|8.4
-ASTN|Defiance Daily Target 2X Short ASTS ETF|8.2
-AMZZ|GraniteShares 2x Long AMZN Daily ETF|7.8
-QBTZ|Defiance Daily Target 2x Short QBTS ETF|7.8
-SMCZ|Defiance Daily Target 2X Short SMCI ETF|7.8
-UNHG|Leverage Shares 2X Long UNH Daily ETF|7.3
-XXRP|Teucrium 2x Long Daily XRP ETF|7.1
-ARMG|Leverage Shares 2X Long ARM Daily ETF|6.8
-TTDU|T-REX 2X Long TTD Daily Target ETF|6.8
-COHQ|Tradr 2X Short COHR Daily ETF|6.6
-ADBG|Leverage Shares 2X Long ADBE Daily ETF|6.5
-ROBN|T-Rex 2X Long HOOD Daily Target ETF|6.5
-TSLS|Direxion Shares ETF Trust Direxion Daily TSLA Bear 1X ETF|6.5
-RAMZ|T-REX 2X Inverse DRAM Daily Target ETF|6.4
-XRPT|Volatility Shares Trust XRP 2X ETF|6.4
-FBL|GraniteShares ETF Trust GraniteShares 2x Long META Daily ETF|6.1
-ROM|ProShares Ultra Technology|6.0
-RDTL|GraniteShares 2x Long RDDT Daily ETF|5.9
-MRAL|GraniteShares 2x Long MARA Daily ETF|5.8
-LUNL|Defiance Daily Target 2X Long LUNR ETF|5.6
-GEVX|Tradr 2X Long GEV Daily ETF|5.5
-CBRX|Tradr 2X Long CBRS Daily ETF|5.3
-CONI|GraniteShares ETF Trust GraniteShares 2x Short COIN Daily ETF|5.2
-CRMG|Leverage Shares 2X Long CRM Daily ETF|5.2
-AVGG|Leverage Shares 2X Long AVGO Daily ETF|5.1
-HIBL|Direxion Daily S&P 500 High Beta Bull 3X ETF|5.0
-LINT|Direxion Daily INTC Bull 2X ETF|4.9
-SMCL|GraniteShares 2x Long SMCI Daily ETF|4.9
-QCML|GraniteShares 2x Long QCOM Daily ETF|4.8
-GLWG|Leverage Shares 2X Long GLW Daily ETF|4.7
-WULX|Tradr 2X Long WULF Daily ETF|4.6
-EDZ|Direxion Daily MSCI Emerging Markets Bear 3X ETF|4.5
-TBX|ProShares Short 7-10 Year Treasury|4.5
-METD|Direxion Shares ETF Trust Direxion Daily META Bear 1X ETF|4.4
-MSFL|GraniteShares 2x Long MSFT Daily ETF|4.3
-SK|Corgi SK hynix 2x Daily ETF|4.3
-UGE|ProShares Ultra Consumer Staples|4.3
-XOMX|Direxion Shares ETF Trust Direxion Daily XOM Bull 2X ETF|4.3
-TSMU|GraniteShares 2x Long TSM Daily ETF|4.1
-GGLS|Direxion Shares ETF Trust Direxion Daily GOOGL Bear 1X ETF|4.0
-URSP|ProShares Ultra S&P 500 Equal Weight|4.0
-TSMZ|Direxion Shares ETF Trust Direxion Daily TSM Bear 1X ETF|3.9
-CBRG|Leverage Shares 2X Long CBRS Daily ETF|3.8
-HIBS|Direxion Daily S&P 500 High Beta Bear 3X ETF|3.8
-WEBL|Direxion Daily Dow Jones Internet Bull 3X ETF|3.8
-TEMT|Tradr 2X Long TEM Daily ETF|3.7
-TTT|ProShares UltraPro Short 20+ Year Treasury|3.6
-BMNG|Leverage Shares 2X Long BMNR Daily ETF|3.5
-CRWL|GraniteShares 2x Long CRWD Daily ETF|3.5
-LMTL|Direxion Daily LMT Bull 2X ETF|3.4
-ASSX|T-REX 2X Long ASST Daily Target ETF|3.3
-CIFU|T-REX 2X Long CIFR Daily Target ETF|3.3
-EDC|Direxion Daily MSCI Emerging Markets Bull 3X ETF|3.1
-GMEU|T-REX 2X Long GME Daily Target ETF|3.1
-GOOX|T-Rex 2X Long Alphabet Daily Target ETF|3.1
-AVGU|GraniteShares 2x Long AVGO Daily ETF|2.9
-TSL|GraniteShares 1.25x Long TSLA  Daily ETF|2.9
-SJB|ProShares Short High Yield|2.8
-STXL|Defiance Daily Target 2x Long STX ETF|2.8
-UTSL|Direxion Daily Utilities Bull 3X ETF|2.7
-VRTL|GraniteShares 2x Long VRT Daily ETF|2.6
-FLYT|Tradr 2X Long FLY Daily ETF|2.5
-NRGU|MicroSectors U.S. Big Oil 3x Leveraged ETNs due February 17, 2045|2.5
-APLZ|Tradr 2X Short APLD Daily ETF|2.4
-DIG|ProShares Ultra Energy|2.4
-QQQU|Direxion Daily Magnificent 7 Bull 2X ETF|2.4
-QCMU|Direxion Daily QCOM Bull 2X ETF|2.3
-MIC|Corgi MU 2x Daily ETF|1.0
-CRWC|Corgi CRWD 2x Daily ETF|0.5
-USMX|Corgi U.S. Mid-Cap 2x Daily ETF|0.5
-XLPU|MicroSectors 3x Long Consumer Staples (XLP) ETNs|0.2
-UBT|ProShares Ultra 20+ Year Treasury|1.0
-UCC|ProShares Ultra Consumer Discretionary|0.5
-WANT|Direxion Daily Consumer Discretionary Bull 3X ETF|1.0
-URE|ProShares Ultra Real Estate|1.0
-SPYQ|Tradr 2X Long SPY Quarterly ETF|0.5
-UGLD|DIREXION DAILY GOLD BULL 2X ETF|1.0
-AIBU|Direxion Daily AI and Big Data Bull 2X ETF|1.0
-CPXR|USCF Daily Target 2X Copper Index ETF|0.5
-""".strip()   # ticker|name|$M traded on 2026-11-10 (Massive grouped bars)
-
-
-def lev_parse(ticker: str, name: str) -> Optional[Dict[str, Any]]:
-    """A fund's leverage (signed: -2 = 2x inverse), side, what it levers and how, from its ticker and name. None when
-    the name doesn't describe a leveraged or inverse fund."""
-    t, nm = str(ticker or "").strip().upper(), " ".join(str(name or "").split())
-    if not t or not nm:
-        return None
-    low = nm.lower()
-    low2 = low.replace("short-term", "shortterm").replace("short term", "shortterm")   # "short-term" isn't a side
-    m = re.search(r"(-?\d+(?:\.\d+)?)\s*x\b", low)
-    is_pro = "proshares" in low
-    if m:
-        L = abs(float(m.group(1)))
-    elif is_pro and re.search(r"\bultrapro\b", low):
-        L = 3.0
-    elif is_pro and re.search(r"\bultra(?:short)?\b", low):
-        L = 2.0
-    elif is_pro and re.search(r"\bshort\b", low2):
-        L = 1.0
-    else:
-        return None
-    if not m and re.search(LEV_NOT_LEV, low):
-        return None
-    if m and re.search(r"duration|income fund|buffer|maturity", low):
-        return None
-    short = bool(re.search(r"\bbear\b|\binverse\b|ultrashort|\bshort\b|-\d+(?:\.\d+)?\s*x", low2))
-    if t in LEV_OVERRIDE:
-        L, short = abs(LEV_OVERRIDE[t]), LEV_OVERRIDE[t] < 0
-    if L <= 1.0 and not short:
-        return None                                      # a 1x long product isn't leveraged
-    lev = -L if short else L
-    reset = "monthly" if "monthly" in low else ("quarterly" if "quarterly" in low else ("weekly" if "weekly" in low else "daily"))
-    issuer = next((i_ for i_ in LEV_ISSUERS if i_.lower() in low), "")
-    under, label, kind = "", "", ""
-    for pat in LEV_SINGLE_PATS:
-        mm = re.search(pat, nm, flags=re.I)
-        if not mm:
-            continue
-        tok = mm.group(1).strip()
-        key = tok.upper()
-        if key in LEV_ALIAS:
-            under, label, kind = LEV_ALIAS[key], tok, "single stock"
-            if "(" in under:                             # a foreign stock with no US listing
-                under, label = "", LEV_ALIAS[key]
-        elif re.fullmatch(r"[A-Z]{1,5}(?:\.[A-Z])?", tok) and not re.search(r"^(SPY|QQQ|DRAM|XNDU|AI|US|USA|GOLD|OIL|MSCI|FTSE|CSI)$", tok):
-            under, label, kind = tok, tok, "single stock"
-        break
-    if not kind:
-        for pat, proxy, lab_, k_ in LEV_INDEX_MAP:
-            if re.search(pat, low):
-                under, label, kind = proxy, lab_, k_
-                break
-    if not kind:
-        kind, label = "other", nm
-    return {"ticker": t, "name": nm, "issuer": issuer, "lev": float(lev), "side": "short" if lev < 0 else "long",
-            "under": under, "under_label": label, "kind": kind, "reset": reset}
-
-
-def lev_frame(rows: Sequence[Dict[str, Any]], src: str, asof: str) -> pd.DataFrame:
-    """Parse ticker / name / dollar-volume rows into the catalogue (leveraged and inverse funds only)."""
-    out = []
-    for r in rows:
-        p = lev_parse(r.get("ticker", ""), r.get("name", ""))
-        if p:
-            p.update({"dv_m": _n(r.get("dv_m"), np.nan), "asof": asof, "src": src})
-            out.append(p)
-    df = pd.DataFrame(out, columns=LEV_COLS)
-    if len(df):
-        df = df.sort_values("dv_m", ascending=False, na_position="last").drop_duplicates("ticker").reset_index(drop=True)
-    return df
-
-
-def lev_seed() -> pd.DataFrame:
-    rows = []
-    for line in LEV_SEED.splitlines():
-        p = line.split("|")
-        if len(p) >= 2:
-            rows.append({"ticker": p[0], "name": p[1], "dv_m": float(p[2]) if len(p) > 2 and p[2] else np.nan})
-    return lev_frame(rows, "built-in list", LEV_SEED_ASOF)
-
-
-def lev_from_csv(df: pd.DataFrame) -> pd.DataFrame:
-    """A screener export (financecharts.com, Barchart, ETFdb...): a symbol column and a name column; a dollar-volume
-    or volume x price column when there is one."""
-    cols = {c_.lower().strip(): c_ for c_ in df.columns}
-    tk = next((cols[k] for k in ("symbol", "ticker", "etf", "fund") if k in cols), None)
-    nm = next((cols[k] for k in ("name", "fund name", "etf name", "description", "security name") if k in cols), None)
-    if tk is None or nm is None:
-        return pd.DataFrame(columns=LEV_COLS)
-    dvc = next((cols[k] for k in cols if "dollar" in k and "vol" in k), None)
-    rows = [{"ticker": r[tk], "name": r[nm], "dv_m": (_n(r[dvc], np.nan) / 1e6 if dvc else np.nan)} for _, r in df.iterrows()]
-    return lev_frame(rows, "your CSV", date.today().isoformat())
-
-
-def lev_refresh_massive(key: str) -> pd.DataFrame:
-    """Every active ETF and ETN from Massive, parsed, with the last session's dollar volume."""
-    rows = []
-    for typ in ("ETF", "ETN"):
-        rows += massive_get_all("/v3/reference/tickers", {"market": "stocks", "type": typ, "active": "true", "limit": 1000},
-                                key, max_pages=12)
-    d = last_completed_session()
-    try:
-        g = grouped_day(d, key)
-        dv = (g.set_index("ticker")["close"] * g.set_index("ticker")["volume"] / 1e6).to_dict()
-    except Exception:
-        dv = {}
-    recs = [{"ticker": r.get("ticker"), "name": r.get("name"), "dv_m": dv.get(r.get("ticker"), np.nan)} for r in rows]
-    return lev_frame(recs, "Massive", d.isoformat())
-
-
-def lev_save(df: pd.DataFrame) -> None:
-    LEV_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = LEV_FILE.with_suffix(".tmp")
-    df[LEV_COLS].to_csv(tmp, index=False)
-    os.replace(tmp, LEV_FILE)
-
-
-def lev_catalog() -> pd.DataFrame:
-    """The saved catalogue (Massive refresh or your CSV merged over the seed), else the built-in seed."""
-    try:
-        if LEV_FILE.exists():
-            df = pd.read_csv(LEV_FILE, dtype={"ticker": str, "under": str})
-            if len(df) and set(LEV_COLS) <= set(df.columns):
-                df["under"] = df["under"].fillna("")
-                return df[LEV_COLS]
-    except Exception:
-        pass
-    return memo(("lev_seed", LEV_SEED_ASOF), lev_seed)
-
-
-def lev_prefs() -> Dict[str, Any]:
-    out = dict(LEV_DEFAULTS)
-    try:
-        out.update({k: v for k, v in disk_json(LEV_PREFS_FILE, {}).items() if k in LEV_DEFAULTS})
-    except Exception:
-        pass
-    try:
-        out.update({k: st.session_state[k] for k in LEV_DEFAULTS if k in st.session_state})
-    except Exception:
-        pass
-    return out
-
-
-def lev_pick(cat: pd.DataFrame, under: str, side: str = "long", min_dv: float = 5.0, max_lev: float = 3.0,
-             single_max: float = 2.0) -> Optional[pd.Series]:
-    """The fund to use for one underlying and side: daily reset, leverage at most max_lev (single stocks at most
-    single_max), at least min_dv $M a day; the most traded among those at the highest such leverage, unless a lower
-    leverage of 2x or more trades over 3x as much (liquidity wins, but never down to 1x)."""
-    if cat is None or not len(cat) or not under:
-        return None
-    d = cat[(cat["under"] == under) & (cat["side"] == side) & (cat["reset"] == "daily")]
-    cap = np.where(d["kind"] == "single stock", single_max, max_lev)
-    d = d[(d["lev"].abs() <= cap + 1e-9) & (d["lev"].abs() >= 1.0) & (d["dv_m"].fillna(0) >= min_dv)]
-    if not len(d):
-        return None
-    d = d.assign(L=d["lev"].abs()).sort_values(["L", "dv_m"], ascending=[False, False])
-    best = d.iloc[0]
-    alt_ = d[(d["L"] < best["L"]) & (d["L"] >= 2.0)].sort_values("dv_m", ascending=False)   # still leveraged
-    if len(alt_) and _n(alt_.iloc[0]["dv_m"], 0) > 3 * _n(best["dv_m"], 0):
-        best = alt_.iloc[0]
-    return best
-
-
-def lev_map(cat: pd.DataFrame, names: Sequence[str], prefs: Optional[Dict[str, Any]] = None) -> pd.DataFrame:
-    """Per name: the long fund and the short fund to use (or none), with leverage and dollar volume."""
-    p = {**LEV_DEFAULTS, **(prefs or {})}
-    rows = []
-    for t in names:
-        r = {"ticker": t}
-        for side in ("long", "short"):
-            b = lev_pick(cat, t, side, float(p["lev_min_dv"]), float(p["lev_max"]), float(p["lev_single_max"]))
-            r[f"lev_{side}"] = "" if b is None else str(b["ticker"])
-            r[f"lev_{side}_x"] = np.nan if b is None else float(b["lev"])
-            r[f"lev_{side}_dv"] = np.nan if b is None else _n(b["dv_m"], np.nan)
-        n_all = cat[cat["under"] == t] if len(cat) else cat
-        r["lev_n"] = int(len(n_all))
-        r["lev_txt"] = (f"{r['lev_long']} {abs(r['lev_long_x']):g}x" if r["lev_long"] else "")
-        rows.append(r)
-    return pd.DataFrame(rows).set_index("ticker") if rows else pd.DataFrame()
-
-
-def lev_drag(L: float, sigma_d: float, days: float) -> float:
-    """Expected variance drag of a daily-reset L-x fund over `days`, as a fraction (negative): exp(-(L^2 - L)/2 x
-    sigma^2 x days) - 1, with sigma the underlying's daily volatility."""
-    if not (np.isfinite(L) and np.isfinite(sigma_d) and np.isfinite(days)):
-        return np.nan
-    return float(np.exp(-(L * L - L) / 2.0 * sigma_d ** 2 * days) - 1.0)
-
-
-def lev_plan(entry: float, stop: float, L: float, fund_px: Optional[float], risk_dollars: float) -> Dict[str, float]:
-    """The stock's plan carried to the fund: the same move to the stop is L x as large in the fund (one day; over
-    several days it drifts, so watch the stock's level). Shares sized for the same dollar risk need 1/L of the capital."""
-    if not (np.isfinite(entry) and np.isfinite(stop) and entry > stop > 0 and np.isfinite(L) and L != 0):
-        return {}
-    d = stop / entry - 1.0
-    fd = max(-0.95, L * d) if L > 0 else -min(0.95, abs(L * d))
-    out = {"stock_risk_pct": -d * 100, "fund_risk_pct": -fd * 100, "capital_frac": 1.0 / abs(L)}
-    if fund_px is not None and np.isfinite(fund_px) and fund_px > 0:
-        out["fund_stop"] = fund_px * (1.0 + fd)
-        out["fund_shares"] = int(np.floor(risk_dollars / (fund_px * -fd) + 1e-9)) if risk_dollars > 0 and fd < 0 else 0
-        out["fund_capital"] = out["fund_shares"] * fund_px
-    out["stock_shares"] = int(np.floor(risk_dollars / (entry - stop) + 1e-9)) if risk_dollars > 0 else 0
-    out["stock_capital"] = out["stock_shares"] * entry
-    return out
-
-
-def lev_tracking(fund: pd.Series, under: pd.Series, L: float, look: int = 60) -> Dict[str, float]:
-    """How a fund tracked L x its underlying over the last `look` sessions: the daily beta, the yearly tracking error
-    of its daily returns against L x the underlying's, and the realized gap over the window against L x the
-    underlying's return (the drag plus fees and financing), next to the drag the volatility predicts."""
-    j = pd.concat([fund.rename("f"), under.rename("u")], axis=1).dropna()
-    if len(j) < 21:
-        return {}
-    r = j.pct_change().dropna().iloc[-look:]
-    if len(r) < 20:
-        return {}
-    var = float(r["u"].var())
-    beta = float(r["f"].cov(r["u"]) / var) if var > 0 else np.nan
-    te = float((r["f"] - L * r["u"]).std() * np.sqrt(252))
-    w = j.iloc[-len(r) - 1:]
-    fund_ret = float(w["f"].iloc[-1] / w["f"].iloc[0] - 1)
-    under_ret = float(w["u"].iloc[-1] / w["u"].iloc[0] - 1)
-    sig = float(np.log1p(r["u"]).std())
-    return {"beta": beta, "te": te, "fund_ret": fund_ret, "under_ret": under_ret, "naive": L * under_ret,
-            "gap": fund_ret - L * under_ret, "drag_model": lev_drag(L, sig, len(r)), "sigma_d": sig, "days": len(r)}
-
-
-def lev_demo_fund(under: pd.Series, L: float, seed: int = 3, fee: float = 0.0095) -> pd.Series:
-    """Demo bars for a fund: L x the underlying's daily return, less a daily fee and a little noise, compounded."""
-    r = under.pct_change().fillna(0.0)
-    rng = np.random.default_rng(seed + int(abs(L) * 10))
-    fr = L * r - fee / 252 + rng.normal(0, 0.0005, len(r))
-    return (1 + fr).cumprod() * 20.0
-
-
-def lev_line(t: str, trig: float, stop: float, risk_dollars: float, adr: float, prefs: Optional[Dict[str, Any]] = None,
-             side: str = "long") -> str:
-    """One line for a Brief card: the fund to use, the plan in its terms and the drag over the planned hold."""
-    p = {**LEV_DEFAULTS, **(prefs or {})}
-    try:
-        cat = lev_catalog()
-        b = lev_pick(cat, t, side, float(p["lev_min_dv"]), float(p["lev_max"]), float(p["lev_single_max"]))
-    except Exception:
-        return ""
-    if b is None:
-        return ""
-    L = float(b["lev"])
-    pl = lev_plan(trig, stop, abs(L), None, risk_dollars)
-    sig = (adr / 100) * 0.6 if np.isfinite(_n(adr, np.nan)) else np.nan    # a day's range ~ 1.66 daily sigmas
-    dr = lev_drag(abs(L), sig, int(p["lev_hold"]))
-    if not pl:
-        return ""
-    return (f"Leveraged: {b['ticker']} ({abs(L):g}x {b['under_label']}, ${_n(b['dv_m'], 0):,.0f}M a day). The stop is "
-            f"{pl['fund_risk_pct']:.1f}% in the fund (vs {pl['stock_risk_pct']:.1f}% in the stock), so the same risk takes "
-            f"{pl['capital_frac']:.0%} of the capital"
-            + (f"; expected drag over {int(p['lev_hold'])} sessions about {dr:+.1%} at this name's volatility" if np.isfinite(dr) else "")
-            + ". Keep the stop on the stock's price: the fund's level drifts after the first day.")
-
-
-LEV_GUIDE = """
-**What a leveraged fund is.** A fund that aims for L times its underlying's return **each day** (L = 2 or 3; -1 to -3
-for inverse funds), rebalanced every close. Index and sector funds (TQQQ, SOXL, LABU...) lever an index; single-stock
-funds (NVDL, TSLL, MUU...) lever one stock, mostly at 2x.
-
-**Why use one on a swing.** The same dollar risk takes 1/L of the capital: a 2x fund with the stop at the same place
-on the stock risks the same dollars with half the money tied up. It also gives leverage in an account that can't
-use margin or options, and a sector fund lets you trade a whole leading group at once.
-
-**What it costs.**
-- *Variance drag.* Over more than a day the fund drifts below L x the underlying's return. For a daily-reset fund the
-  log return over t days is about L x the underlying's log return - (L^2 - L)/2 x sigma^2 x t (Cheng & Madhavan 2009;
-  Avellaneda & Zhang 2010). A 2x fund on a stock moving 3% a day loses about 0.09% a day to drag, about 0.9% over
-  10 sessions; a 3x fund at the same volatility loses three times that. In a strong trend, compounding can go the
-  other way (the fund beats L x); in chop it always loses. So: short holds in trending names, not buy-and-hold.
-- *Fees and financing.* About 1% a year in expenses, and single-stock funds pay swap financing. The tracking check
-  below measures the real gap against L x the underlying.
-- *Gaps.* A 30% gap down in the stock is a 60% loss in a 2x fund, and the stop doesn't help through a gap. Size
-  for that around earnings.
-- *Liquidity.* Single-stock funds can trade thinly. The default floor is $5M a day.
-
-**How the lab picks a fund.** Daily reset; at most 3x for index and sector funds and 2x for single stocks (your
-settings); at least the dollar volume you set. Among those it takes the highest leverage, unless a 2x-or-more fund with
-lower leverage trades over 3x as much. A 1x inverse fund is used only when no leveraged one passes.
-
-**Stops.** Keep the stop on the stock's price (an alert, or the fund's level re-set each day). On the first day the fund
-moves L x the stock, so its stop is L x as far in percent. After that the fund's level drifts from L x, so a fixed fund
-stop slowly stops matching the stock's.
-
-**Where it shows.** Each Brief > Setups card adds a line with the fund, its stop distance, the capital needed for the
-same risk and the drag over your planned hold. The Screener has a "Leveraged fund" column and filter, and this tab
-covers your list, the index and sector funds by trend, a tracking check and the full catalogue.
-
-**The list.** It is parsed from the funds' names. With a Massive key, "Refresh from Massive" reads every active ETF
-and ETN plus the last session's dollar volume. Otherwise the built-in list holds the ~270 most-traded funds as of
-2026-11-10. Any screener export with a symbol and a name column (financecharts.com's leveraged category, ETFdb,
-Barchart) can be loaded on top.
-"""
-
-
-def render_lev(cfg, ab: Optional[Dict[str, Any]], bars: Dict[str, pd.DataFrame], bench_bars: Dict[str, pd.DataFrame]) -> None:
-    ss = st.session_state
-    P_ = st.column_config.NumberColumn
-    sec("Leveraged funds: the same setup with less capital, when a fund exists")
-    for k_, v_ in lev_prefs().items():
-        ss.setdefault(k_, v_)
-    c = st.columns([1.3, 1, 1, 1, 1, 0.9])
-    c[0].checkbox("Use leveraged funds when available", key="lev_prefer",
-                  help="On: the Brief's setup cards add the fund plan, and the Screener shows the fund column.")
-    c[1].number_input("Min fund $M a day", 0.0, 1000.0, step=1.0, key="lev_min_dv")
-    c[2].selectbox("Max leverage (index, sector)", [2.0, 3.0], key="lev_max", format_func=lambda x: f"{x:g}x")
-    c[3].selectbox("Max leverage (single stock)", [1.5, 2.0], key="lev_single_max", format_func=lambda x: f"{x:g}x")
-    c[4].number_input("Planned hold, sessions", 1, 120, step=1, key="lev_hold", help="For the drag estimate.")
-    if c[5].button("Save as default", key="lev_save_prefs"):
-        try:
-            atomic_write_json(LEV_PREFS_FILE, {k: (float(ss[k]) if isinstance(ss[k], (int, float)) and not isinstance(ss[k], bool) else ss[k])
-                                               for k in LEV_DEFAULTS})
-            st.toast("Saved.")
-        except Exception as e:
-            warnbox(f"Couldn't save: {type(e).__name__}: {e}")
-    prefs = lev_prefs()
-    cat = lev_catalog()
-    src = str(cat["src"].iloc[0]) if len(cat) else "none"
-    asof = str(cat["asof"].max()) if len(cat) else ""
-    c = st.columns([2.2, 1.2, 1.6])
-    stale = bool(asof) and (date.today() - date.fromisoformat(asof[:10])).days > LEV_STALE_DAYS
-    c[0].caption(f"Fund list: {len(cat):,} funds from the {src}, as of {asof}" + (" (over a week old)" if stale else "") + ".")
-    if cfg.get("source") == "massive" and cfg.get("key"):
-        if c[1].button("Refresh from Massive", key="lev_refresh"):
-            with st.spinner("Reading every ETF and ETN, and the last session's volume"):
-                try:
-                    new = lev_refresh_massive(cfg["key"])
-                    if len(new):
-                        lev_save(new)
-                        st.rerun()
-                    else:
-                        warnbox("Massive returned no leveraged funds; the list is unchanged.")
-                except Exception as e:
-                    warnbox(f"Refresh failed: {type(e).__name__}: {e}")
-    else:
-        c[1].caption("A Massive key refreshes the list.")
-    up = c[2].file_uploader("Load a fund list (CSV)", type=["csv"], key="lev_csv",
-                            help="A screener export with a symbol and a name column, e.g. financecharts.com's leveraged category.")
-    if up is not None and ss.get("_lev_csv_done") != up.name:
-        try:
-            add = lev_from_csv(pd.read_csv(up))
-            if len(add):
-                merged = pd.concat([add, cat]).drop_duplicates("ticker", keep="first")
-                merged["dv_m"] = merged.groupby("ticker")["dv_m"].transform("max")
-                lev_save(merged)
-                ss["_lev_csv_done"] = up.name
-                st.rerun()
-            else:
-                warnbox("No leveraged or inverse funds found in that file (it needs a symbol and a name column).")
-        except Exception as e:
-            warnbox(f"Couldn't read the file: {type(e).__name__}: {e}")
-    if not len(cat):
-        warnbox("No fund list.")
-        return
-    names = list(ab["P"]["close"].columns) if ab is not None else list(bars)
-    M = lev_map(cat, names, prefs)
-    have = M[M["lev_long"] != ""] if len(M) else M
-    single = cat[cat["kind"] == "single stock"]
-    kpi_row([kpi_html("Funds", f"{len(cat):,}", f"{int((cat['side'] == 'long').sum())} long, {int((cat['side'] == 'short').sum())} inverse"),
-             kpi_html("Single-stock funds", f"{len(single):,}", f"on {single['under'].replace('', np.nan).nunique()} stocks"),
-             kpi_html("Your names with a fund", len(have), f"of {len(names)}, at ${prefs['lev_min_dv']:g}M+ a day", "good" if len(have) else ""),
-             kpi_html("Using funds", "ON" if prefs["lev_prefer"] else "OFF", "Brief cards and the Screener", "good" if prefs["lev_prefer"] else "")])
-    sec("1 · Your names that have a fund")
-    if not len(have):
-        note("None of the names loaded has a fund that passes your liquidity floor. Lower it, or load a fuller list.")
-    else:
-        Q = ab["P"] if ab is not None else None
-        T = have.copy()
-        if Q is not None:
-            cl = Q["close"]
-            T["close"] = cl.iloc[-1].reindex(T.index)
-            rv = np.log(cl).diff().iloc[-21:].std()
-            T["sigma_d"] = rv.reindex(T.index)
-            T["drag"] = [lev_drag(abs(_n(x, np.nan)), _n(s_, np.nan), int(prefs["lev_hold"])) for x, s_ in zip(T["lev_long_x"], T["sigma_d"])]
-        try:
-            awS = aw_block(ab)["snap"] if ab is not None else None
-            if awS is not None:
-                T = T.join(awS[["vw_state", "vw_setup"]], how="left")
-        except Exception:
-            pass
-        T = T.sort_values("lev_long_dv", ascending=False).reset_index()
-        cols = [c_ for c_ in ("ticker", "close", "lev_long", "lev_long_x", "lev_long_dv", "lev_short", "lev_short_x", "lev_short_dv",
-                              "lev_n", "sigma_d", "drag", "vw_state", "vw_setup") if c_ in T]
-        show_df(T[cols], height=min(420, 40 + 35 * len(T)),
-                column_config={"close": P_(format="%.2f"), "lev_long": st.column_config.TextColumn("long fund"),
-                               "lev_long_x": P_("x", format="%.2g"), "lev_long_dv": P_("$M a day", format="%.0f"),
-                               "lev_short": st.column_config.TextColumn("inverse fund"), "lev_short_x": P_("x", format="%.2g"),
-                               "lev_short_dv": P_("$M a day ", format="%.0f"), "lev_n": P_("funds on it", format="%d"),
-                               "sigma_d": P_("daily vol", format="percent"),
-                               "drag": P_(f"drag, {int(prefs['lev_hold'])} sessions", format="percent",
-                                          help="Expected variance drag of the long fund over your planned hold at the stock's 20-day volatility."),
-                               "vw_state": st.column_config.TextColumn("AVWAP state"), "vw_setup": st.column_config.TextColumn("VWAP setup")})
-        note("The long fund is what the Brief's cards use. Drag assumes the stock keeps its last month's volatility.")
-    sec("2 · Index and sector funds, by the trend of what they lever")
-    idx = cat[cat["kind"].isin(["index", "sector", "intl", "rates", "commodity", "crypto"]) & (cat["under"] != "")]
-    rows = []
-    for u, g in idx.groupby("under"):
-        lo = lev_pick(cat, u, "long", float(prefs["lev_min_dv"]), float(prefs["lev_max"]), float(prefs["lev_single_max"]))
-        sh = lev_pick(cat, u, "short", float(prefs["lev_min_dv"]), float(prefs["lev_max"]), float(prefs["lev_single_max"]))
-        if lo is None and sh is None:
-            continue
-        b = bench_bars.get(u) if bench_bars else None
-        if b is None and bars:
-            b = bars.get(u)
-        tr = r63 = np.nan
-        if b is not None and len(b) > 260:
-            try:
-                tr = float(imk_trend(b["close"]).iloc[-1])
-                r63 = float(b["close"].iloc[-1] / b["close"].iloc[-64] - 1)
-            except Exception:
-                pass
-        rows.append({"levers": str(g["under_label"].iloc[0]), "etf": u, "kind": str(g["kind"].iloc[0]), "trend": tr, "r_3m": r63,
-                     "long_fund": "" if lo is None else f"{lo['ticker']} {abs(lo['lev']):g}x",
-                     "long_dv": np.nan if lo is None else _n(lo["dv_m"], np.nan),
-                     "inverse_fund": "" if sh is None else f"{sh['ticker']} {abs(sh['lev']):g}x",
-                     "inverse_dv": np.nan if sh is None else _n(sh["dv_m"], np.nan)})
-    if rows:
-        G = pd.DataFrame(rows).sort_values(["trend", "long_dv"], ascending=[False, False], na_position="last")
-        show_df(G, height=min(520, 40 + 35 * len(G)),
-                column_config={"levers": st.column_config.TextColumn("levers", width="medium"),
-                               "trend": P_("trend (-1 to +1)", format="%+.2f", help="The trend score of Market > Intermarket on the ETF it levers."),
-                               "r_3m": P_("3 months", format="percent"), "long_dv": P_("$M a day", format="%.0f"),
-                               "long_fund": st.column_config.TextColumn("long fund"), "inverse_fund": st.column_config.TextColumn("inverse fund"),
-                               "inverse_dv": P_("$M a day ", format="%.0f")})
-        note("Trend is blank where the lab doesn't load that ETF. A 3x fund on the strongest groups is the leveraged way "
-             "to trade a sector move; the inverse fund on the weakest is the short side.")
-    sec("3 · Tracking check: has the fund delivered L x?")
-    opts = list(cat[(cat["reset"] == "daily") & (cat["under"] != "") & (cat["dv_m"].fillna(0) >= float(prefs["lev_min_dv"]))]
-                .sort_values("dv_m", ascending=False)["ticker"])
-    if not opts:
-        note("No fund passes the liquidity floor.")
-    else:
-        default = next((o for o in opts if o in set(have["lev_long"])), opts[0]) if len(have) else opts[0]
-        ss.setdefault("lev_pick", default)
-        if ss["lev_pick"] not in opts:
-            ss["lev_pick"] = default
-        pick = st.selectbox("Fund", opts, key="lev_pick",
-                            format_func=lambda t: f"{t}: {cat.set_index('ticker').at[t, 'lev']:+g}x {cat.set_index('ticker').at[t, 'under_label']}")
-        f_ = cat.set_index("ticker").loc[pick]
-        u, L = str(f_["under"]), float(f_["lev"])
-        ub = (bars or {}).get(u) if bars else None
-        if ub is None:
-            ub = (bench_bars or {}).get(u)
-        try:
-            if ub is None:
-                got, _ = get_bars([u], 400, cfg["source"], cfg["key"], cfg["drop_partial"])
-                ub = got.get(u)
-            if cfg.get("source") == "demo":
-                fund_c = lev_demo_fund(ub["close"], L) if ub is not None else None
-            else:
-                got, _ = get_bars([pick], 400, cfg["source"], cfg["key"], cfg["drop_partial"])
-                fund_c = got[pick]["close"] if pick in got else None
-        except Exception as e:
-            fund_c = None
-            note(f"Couldn't load the bars: {type(e).__name__}.")
-        if ub is None or fund_c is None:
-            note(f"No bars for {pick} or {u} from {cfg.get('source')}.")
-        else:
-            rows = []
-            for look in (20, 60, 120):
-                tk_ = lev_tracking(fund_c, ub["close"], L, look)
-                if tk_:
-                    rows.append({"window": f"{tk_['days']} sessions", **{k: tk_[k] for k in ("beta", "te", "under_ret", "naive", "fund_ret", "gap", "drag_model")}})
-            if rows:
-                show_df(pd.DataFrame(rows), column_config={
-                    "beta": P_("daily beta", format="%+.2f", help=f"Should be close to {L:+g}."),
-                    "te": P_("tracking error a year", format="percent"), "under_ret": P_(f"{u}", format="percent"),
-                    "naive": P_(f"{L:+g}x {u}", format="percent"), "fund_ret": P_(f"{pick}", format="percent"),
-                    "gap": P_("gap vs L x", format="percent", help="The fund's return less L x the underlying's: drag, fees and financing."),
-                    "drag_model": P_("drag the volatility predicts", format="percent")})
-            j = pd.concat([fund_c.rename("f"), ub["close"].rename("u")], axis=1).dropna().iloc[-121:]
-            if len(j) > 20:
-                ch = pd.DataFrame({"date": j.index, pick: j["f"] / j["f"].iloc[0] - 1,
-                                   f"{L:+g}x {u}, held": L * (j["u"] / j["u"].iloc[0] - 1)})
-                ch = ch.melt("date", var_name="line", value_name="ret")
-                show_chart(_alt(alt.Chart(ch).mark_line(strokeWidth=1.6).encode(
-                    x=alt.X("date:T", title=None), y=alt.Y("ret:Q", title=None, axis=alt.Axis(format="%")),
-                    color=alt.Color("line:N", scale=alt.Scale(range=[C_ACCENT, C_BLUE]), legend=alt.Legend(orient="top", title=None, labelLimit=300)),
-                    tooltip=["date:T", "line", alt.Tooltip("ret:Q", format="+.1%")]).properties(title="The fund against L x its underlying, last 120 sessions"), 240))
-            note("The gap is what using the fund cost (or paid) against L x the stock over each window. Beta near L "
-                 "and a small tracking error mean it does its daily job; a large negative gap in a choppy stretch is the drag."
-                 + (" Demo: the fund's bars are simulated from the underlying." if cfg.get("source") == "demo" else ""))
-    sec("4 · The plan in the fund")
-    c = st.columns(5)
-    e_ = c[0].number_input("Entry on the stock", 0.01, 1e6, 100.0, key="lev_pe")
-    s_ = c[1].number_input("Stop on the stock", 0.01, 1e6, 95.0, key="lev_ps")
-    L_ = c[2].selectbox("Fund leverage", [1.5, 2.0, 3.0], index=1, key="lev_pl", format_func=lambda x: f"{x:g}x")
-    acct = c[3].number_input("Account", 0.0, 1e9, 100000.0, step=1000.0, key="lev_acct")
-    rk = c[4].number_input("Risk per trade %", 0.05, 5.0, 0.5, step=0.05, key="lev_rk")
-    pl = lev_plan(e_, s_, L_, 20.0, acct * rk / 100)
-    if pl:
-        sig_ = c[0].number_input("Stock's daily vol %", 0.2, 15.0, 3.0, step=0.1, key="lev_sig") / 100
-        dr = {h: lev_drag(L_, sig_, h) for h in (5, 10, 20, 40, 60)}
-        kpi_row([kpi_html("Stop in the stock", f"{pl['stock_risk_pct']:.1f}%", f"{pl['stock_shares']:,} shares = ${pl['stock_capital']:,.0f}"),
-                 kpi_html("Stop in the fund", f"{pl['fund_risk_pct']:.1f}%", f"{L_:g}x the stock's on day one"),
-                 kpi_html("Capital for the same risk", f"{pl['capital_frac']:.0%}", f"about ${pl['stock_capital'] * pl['capital_frac']:,.0f}", "good"),
-                 kpi_html("Drag", f"{dr[10]:+.1%} / 10 sessions", f"{dr[20]:+.1%} / 20, {dr[60]:+.1%} / 60 at {sig_:.1%} a day", "warn" if dr[20] < -0.03 else "")])
-        note("Fund shares = your dollar risk / (fund price x its stop distance). Past about 20 sessions in a volatile name, the drag eats a real part of a 2R target.")
-    else:
-        note("The stop must be under the entry.")
-    sec("5 · The full list")
-    c = st.columns([1.4, 1, 1, 1.4])
-    kinds = c[0].multiselect("Kind", sorted(cat["kind"].unique()), key="lev_kinds")
-    side = c[1].radio("Side", ["both", "long", "short"], horizontal=True, key="lev_side")
-    mdv = c[2].number_input("Min $M a day", 0.0, 1e5, 0.0, key="lev_cat_dv")
-    q = c[3].text_input("Search (ticker, name, what it levers)", key="lev_q")
-    V = cat.copy()
-    if kinds:
-        V = V[V["kind"].isin(kinds)]
-    if side != "both":
-        V = V[V["side"] == side]
-    if mdv > 0:
-        V = V[V["dv_m"].fillna(0) >= mdv]
-    if q:
-        ql = q.lower()
-        V = V[V.apply(lambda r: ql in f"{r['ticker']} {r['name']} {r['under']} {r['under_label']}".lower(), axis=1)]
-    show_df(V[["ticker", "lev", "under", "under_label", "kind", "issuer", "reset", "dv_m", "name"]], height=min(520, 40 + 35 * len(V)),
-            column_config={"lev": P_("x", format="%+.2g"), "under": st.column_config.TextColumn("levers"),
-                           "under_label": st.column_config.TextColumn("what"), "dv_m": P_("$M a day", format="%.1f"),
-                           "name": st.column_config.TextColumn("name", width="large")})
-    st.download_button("Download the list (CSV)", V.to_csv(index=False), "leveraged_funds.csv", "text/csv", key="lev_dl")
-    with st.expander("How leveraged funds work, and how the lab uses them"):
-        st.markdown(LEV_GUIDE)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -31155,12 +31306,6 @@ def render_pc(cfg, uni: pd.DataFrame, ab: Optional[Dict[str, Any]], bars: Dict[s
         if t in a_.index and a_.at[t, "vw_state"]:
             vs_ = str(a_.at[t, "vw_setup"] or "")
             notes.append(f"VWAP: {a_.at[t, 'vw_state'].lower()}" + (f", {vs_[0].lower() + vs_[1:]} {_su_when(a_.at[t, 'vw_setup_age'])}" if vs_ else ""))
-    except Exception:
-        pass
-    try:
-        lm = lev_map(lev_catalog(), [t], lev_prefs())
-        if len(lm) and lm.at[t, "lev_long"]:
-            notes.append(f"leveraged fund {lm.at[t, 'lev_txt']}")
     except Exception:
         pass
     res = ss.get("lg_res")
@@ -34463,7 +34608,8 @@ def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], da
              rows: Sequence[str] = ("trend", "lead", "loc", "trig")) -> Dict[str, pd.DataFrame]:
     """The funnel over `days`: one record per eligible name-day with its node in every row (and the outcome when O_ is
     given), then node stats (count, outcome mix, E[R]) and edge counts between consecutive rows. `arr` marks the day a
-    name arrives on its full route: its route differs from the session before, or it wasn't eligible then."""
+    name arrives on its full route: its route differs from the session before, or it wasn't eligible then. Node rings
+    and E[R] score arrivals into that node (not every sit-day); `n` stays the sit-day count for line thickness."""
     ix = S["elig"].index.isin(days)
     recs = {r_: S[r_].to_numpy()[ix].ravel() for r_ in rows}
     key = S[rows[0]].to_numpy().astype(str)
@@ -34471,11 +34617,19 @@ def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], da
         key = np.char.add(np.char.add(key, "|"), S[r_].to_numpy().astype(str))
     prev = np.vstack([np.full((1, key.shape[1]), ""), key[:-1]])
     arr = (key != prev) & (S[rows[0]].to_numpy() != "")        # the day a name lands on its route (not the days it stays)
+    # per-row arrivals: the day a name's code in that row changes (rings use these, not sit-days)
+    node_arr = {}
+    for r_ in rows:
+        cur = S[r_].to_numpy().astype(str)
+        prev_r = np.vstack([np.full((1, cur.shape[1]), ""), cur[:-1]])
+        node_arr[r_] = (cur != prev_r) & (cur != "")
     D = pd.DataFrame(recs)
     D["date"] = np.repeat(S["elig"].index[ix], S["elig"].shape[1])
     D["ticker"] = np.tile(S["elig"].columns, int(ix.sum()))
     D = D[D[rows[0]] != ""]
     D["arr"] = arr[ix].ravel()[D.index]
+    for r_ in rows:
+        D[f"arr_{r_}"] = node_arr[r_][ix].ravel()[D.index]
     if O_ is not None:
         D["r"] = O_["r"][ix].ravel()[D.index]
         D["out"] = O_["code"][ix].ravel()[D.index]
@@ -34488,7 +34642,16 @@ def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], da
         for code, g in D.groupby(r_):
             if code == "":
                 continue
-            t = g[g["out"] != ""] if O_ is not None else g
+            # outcome mix / E[R] on arrivals into this node (full-route arr for the outcome row)
+            if O_ is not None:
+                if r_ == "out":
+                    t = g[(g["out"] != "") & g["arr"].astype(bool)]
+                elif f"arr_{r_}" in g.columns:
+                    t = g[(g["out"] != "") & g[f"arr_{r_}"].astype(bool)]
+                else:
+                    t = g[g["out"] != ""]
+            else:
+                t = g
             nodes.append({"row": r_, "code": code, "n": len(g), "trades": len(t),
                           "er": float(t["r"].mean()) if len(t) else np.nan,
                           **{f"p_{o}": float((t["out"] == o).mean()) if len(t) else np.nan for o in PK_OUT}})
@@ -34496,7 +34659,16 @@ def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], da
             nx = seq[k_ + 1]
             g2 = D[(D[r_] != "") & (D[nx] != "")]
             for (a, b), g in g2.groupby([r_, nx]):
-                t = g[g["out"] != ""] if O_ is not None else g
+                # edge E[R]: arrivals onto the destination node (or full-route arr into outcome)
+                if O_ is not None:
+                    if nx == "out":
+                        t = g[(g["out"] != "") & g["arr"].astype(bool)]
+                    elif f"arr_{nx}" in g.columns:
+                        t = g[(g["out"] != "") & g[f"arr_{nx}"].astype(bool)]
+                    else:
+                        t = g[g["out"] != ""]
+                else:
+                    t = g
                 edges.append({"from_row": r_, "from": a, "to_row": nx, "to": b, "n": len(g),
                               "er": float(t["r"].mean()) if len(t) else np.nan})
     return {"D": D, "nodes": pd.DataFrame(nodes), "edges": pd.DataFrame(edges), "seq": seq}
@@ -34505,27 +34677,33 @@ def pk_flows(S: Dict[str, pd.DataFrame], O_: Optional[Dict[str, np.ndarray]], da
 def pk_paths(D: pd.DataFrame, rows: Sequence[str] = ("trend", "lead", "loc", "trig"), min_n: int = PK_MIN_N,
              lags: int = 10, min_dates: int = PK_MIN_DATES) -> pd.DataFrame:
     """Every full path through the stages, scored on arrivals: one trade per name each time it lands on the path (a
-    name parked on a path for 30 days is one trade, not 30 near-copies). E[R] is the average of the dates' averages,
-    with a Newey-West t, a one-sided p and a Benjamini-Hochberg q across the paths listed; the outcome mix; best first.
-    Paths with fewer than min_n trades or min_dates distinct dates are dropped (their t is noise)."""
+    name parked on a path for 30 days is one trade, not 30 near-copies). Absolute E[R] (`er_date`) is the average of
+    the dates' averages; significance (t, p, q) and ranking use the excess over the same-date baseline (every eligible
+    arrival that day), so shared drift alone cannot clear the bar. Paths with fewer than min_n trades or min_dates
+    distinct dates are dropped (their t is noise)."""
     t = D[D["out"] != ""]
     if "arr" in t:
         t = t[t["arr"].astype(bool)]
+    day_base = t.groupby("date")["r"].mean()                 # same-date baseline: all arrivals that day
     out = []
     for key, g in t.groupby(list(rows)):
         n_d = int(g["date"].nunique())
         if len(g) < min_n or n_d < min_dates:
             continue
-        mu, se = lg_nw(g.groupby("date")["r"].mean().sort_index().to_numpy(), lags)
-        t_ = mu / se if se and np.isfinite(se) and se > 0 else np.nan
+        by_date = g.groupby("date")["r"].mean().sort_index()
+        mu = float(by_date.mean()) if len(by_date) else np.nan
+        xs = (by_date - day_base.reindex(by_date.index)).dropna()
+        mu_xs, se = lg_nw(xs.to_numpy(float), lags) if len(xs) else (np.nan, np.nan)
+        t_ = mu_xs / se if se and np.isfinite(se) and se > 0 else np.nan
         out.append({**dict(zip(rows, key)), "trades": len(g), "dates": n_d, "er": float(g["r"].mean()),
-                    "er_date": mu, "t": t_, "p": float(1 - _ncdf(t_)) if np.isfinite(t_) else np.nan,
+                    "er_date": mu, "er_xs": mu_xs, "t": t_,
+                    "p": float(1 - _ncdf(t_)) if np.isfinite(t_) else np.nan,
                     **{f"p_{o}": float((g["out"] == o).mean()) for o in PK_OUT}})
     T = pd.DataFrame(out)
     if not len(T):
         return T
     T["q"] = lg_bh(T["p"].to_numpy(float))
-    return T.sort_values("er_date", ascending=False).reset_index(drop=True)
+    return T.sort_values("er_xs", ascending=False).reset_index(drop=True)
 
 
 def pk_episodes(epi: pd.Series, R: Optional[pd.Series] = None, code: Optional[pd.Series] = None) -> pd.DataFrame:
@@ -34592,9 +34770,10 @@ them in History. A node's ring and E[R] always come from history, so in Today yo
 spots have paid.
 
 **Best paths.** A path is one full route through the four rows. It is scored on arrivals: one trade per name each time
-it lands on the route, so a name that sits there for a month counts once. E[R] is the average of the dates' averages.
-A path needs 60+ dates to be ranked, and q corrects for testing every path at once (under 0.10 is the bar). The nodes'
-rings and E[R] count every day a name sat there, so a node's figure and a path's are different questions.
+it lands on the route, so a name that sits there for a month counts once. Absolute E[R] is the average of the dates'
+averages; t and q are on the excess over every eligible arrival that same day, so market drift alone cannot clear the
+bar. A path needs 60+ dates to be ranked (under 0.10 is the bar). Node rings and E[R] also score arrivals into that
+node; sit-day counts only set line thickness.
 
 **2 · One name.** That name's days, grouped into episodes:
 - broken: under the 50-day;
@@ -34608,8 +34787,7 @@ is what a trade on the first day of that state did. The table under it reads the
 next, and how long the state usually lasts.
 
 **Caveats.** History is your list as it is today (survivorship). States overlap by priority (extended, then pocket
-before the 10/21-day). A node's E[R] mixes many dates and counts a parked name every day; lean on the best-path
-table's q.
+before the 10/21-day). Lean on the best-path table's q (excess vs the same-date baseline).
 """
 
 
@@ -34784,6 +34962,7 @@ def pk_name_rows(S: Dict[str, pd.DataFrame], H: Dict[str, Any], paths: pd.DataFr
                      "state": PK_EPI.get(S["epi"].at[day, t], "").split(" (")[0],
                      "trades": int(g["trades"]) if g is not None else 0,
                      "er": float(g["er_date"]) if g is not None else np.nan,
+                     "er_xs": float(g["er_xs"]) if g is not None and "er_xs" in g else np.nan,
                      "p_run": float(g["p_run"]) * 100 if g is not None else np.nan,
                      "p_cut": float(g["p_cut"]) * 100 if g is not None else np.nan,
                      "rank": (f"{rank[key]} of {len(paths)}" if key in rank else "too thin to rank")})
@@ -34926,10 +35105,11 @@ def render_pk(cfg, ab, bars: Dict[str, pd.DataFrame]) -> None:
           kpi_html("Name-days in history", f"{len(H['D']):,}", f"{int((H['D']['out'] != '').sum()):,} with a finished trade")]
     if len(paths):
         b0 = paths.iloc[0]
+        xs0 = _n(b0.get("er_xs"), b0["er_date"])
         kp.append(kpi_html("Best path", f"{b0['er_date']:+.2f}R", " → ".join(dict(PK_ROWS[i][2])[b0[r_]] for i, r_ in
                                                                          enumerate(("trend", "lead", "loc", "trig")))
-                           + f"; t {b0['t']:+.1f}, q {_n(b0.get('q'), np.nan):.2f}, {int(b0['trades'])} trades",
-                           "good" if _n(b0.get("q"), 1.0) <= PK_Q and b0["er_date"] > 0 else ""))
+                           + f"; vs baseline {xs0:+.2f}R, t {b0['t']:+.1f}, q {_n(b0.get('q'), np.nan):.2f}, {int(b0['trades'])} trades",
+                           "good" if _n(b0.get("q"), 1.0) <= PK_Q and xs0 > 0 else ""))
     kpi_row(kp)
     names_all = sorted(c_ for c_ in S["trend"].columns if (S["trend"][c_] != "").any())
     if names_all and ss.get("pkx_name") not in names_all:   # section 3's name: the first on a top-3 path today
@@ -34952,7 +35132,8 @@ def render_pk(cfg, ab, bars: Dict[str, pd.DataFrame]) -> None:
         NR = pk_name_rows(S, H, paths, day, mk, rec["paths_all"])
         show_df(NR, column_config={"route": st.column_config.TextColumn("where it sits", width="large"),
                                    "state": st.column_config.TextColumn("episode"), "trades": P_("route's past arrivals", format="%d"),
-                                   "er": P_("E[R]", format="%+.2f"), "p_run": P_("ran 2R+", format="%.0f%%"),
+                                   "er": P_("E[R]", format="%+.2f"), "er_xs": P_("vs baseline", format="%+.2f"),
+                                   "p_run": P_("ran 2R+", format="%.0f%%"),
                                    "p_cut": P_("cut day 1", format="%.0f%%"), "rank": st.column_config.TextColumn("best-path rank")})
     sec("2 · The best paths, and the names on them now")
     if len(paths):
@@ -34963,13 +35144,15 @@ def render_pk(cfg, ab, bars: Dict[str, pd.DataFrame]) -> None:
         PT["path"] = PT.apply(lambda r: " → ".join(lab[k][r[k]] for k in key_cols), axis=1)
         PT["names_now"] = PT.apply(lambda r: ", ".join(now[(now[key_cols] == r[key_cols].to_numpy()).all(axis=1)]["ticker"].head(12)), axis=1)
         PT[["p_run", "p_held", "p_cut"]] = PT[["p_run", "p_held", "p_cut"]] * 100
-        show_df(PT[["path", "trades", "dates", "er_date", "t", "q", "p_run", "p_held", "p_cut", "names_now"]], height=min(480, 40 + 35 * len(PT)),
+        show_cols = ["path", "trades", "dates", "er_date", "er_xs", "t", "q", "p_run", "p_held", "p_cut", "names_now"]
+        show_df(PT[[c for c in show_cols if c in PT.columns]], height=min(480, 40 + 35 * len(PT)),
                 column_config={"path": st.column_config.TextColumn("path", width="large"), "er_date": P_("E[R]", format="%+.2f"),
-                               "trades": P_("arrivals", format="%d"), "t": P_("t", format="%+.1f"), "q": P_("q", format="%.2f"), "p_run": P_("ran 2R+", format="%.0f%%"), "p_held": P_("held", format="%.0f%%"),
+                               "er_xs": P_("vs same-date baseline", format="%+.2f"),
+                               "trades": P_("arrivals", format="%d"), "t": P_("t (excess)", format="%+.1f"), "q": P_("q", format="%.2f"), "p_run": P_("ran 2R+", format="%.0f%%"), "p_held": P_("held", format="%.0f%%"),
                                "p_cut": P_("cut day 1", format="%.0f%%"), "names_now": st.column_config.TextColumn("on it now", width="large")})
-        note(f"Paths with {mn_}+ arrivals on {PK_MIN_DATES}+ dates, best E[R] first (averaged by date). One trade per name "
-             "each time it lands on the path. q corrects for testing every path at once: under "
-             f"{PK_Q:.2f} is the bar, and none clearing it means no path is proven.")
+        note(f"Paths with {mn_}+ arrivals on {PK_MIN_DATES}+ dates, best excess vs the same-date baseline first. One trade "
+             "per name each time it lands on the path. t and q are on that excess so shared drift alone cannot clear the "
+             f"bar; under {PK_Q:.2f} is the bar, and none clearing it means no path is proven.")
     else:
         note(f"No path has {mn_}+ arrivals on {PK_MIN_DATES}+ dates yet: lower the minimum or lengthen the history.")
     with st.expander("Look inside one node"):
@@ -36394,9 +36577,11 @@ def ob_tab(rows: pd.DataFrame) -> np.ndarray:
     return rows[[f"x_{k}" for k in OB_STATIC]].to_numpy(np.float32)
 
 
-def ob_folds(dates: pd.Series, n_folds: int = 6, min_train: float = 0.4, embargo_days: int = 8) -> List[Dict[str, Any]]:
+def ob_folds(dates: pd.Series, n_folds: int = 6, min_train: float = 0.4, embargo_sessions: int = 8) -> List[Dict[str, Any]]:
     """Walk-forward: the dates after the first min_train share are cut into n_folds blocks; each block is scored by a
-    model trained on rows dated before the block's start less the embargo (the swing window plus slack)."""
+    model trained on rows dated before the block's start less an embargo of trading sessions (the swing window plus
+    slack). Sessions, not calendar days: a Monday test block must not keep Friday gap days whose swing labels read
+    Monday–Thursday prices inside the test window."""
     d = pd.to_datetime(dates)
     u = np.array(sorted(d.unique()))
     if len(u) < 40:
@@ -36407,10 +36592,15 @@ def ob_folds(dates: pd.Series, n_folds: int = 6, min_train: float = 0.4, embargo
     for c_ in cuts:
         if not len(c_):
             continue
-        t0, t1 = u[c_[0]], u[c_[-1]]
+        i0 = int(c_[0])
+        t0, t1 = u[i0], u[c_[-1]]
+        # train dates strictly before the embargo_sessions-th unique event date prior to the test block
+        if i0 >= embargo_sessions:
+            train = np.flatnonzero(d < pd.Timestamp(u[i0 - embargo_sessions]))
+        else:
+            train = np.array([], dtype=int)
         out.append({"test_start": pd.Timestamp(t0), "test_end": pd.Timestamp(t1),
-                    "train": np.flatnonzero(d < pd.Timestamp(t0) - pd.Timedelta(days=embargo_days)),
-                    "test": np.flatnonzero((d >= t0) & (d <= t1))})
+                    "train": train, "test": np.flatnonzero((d >= t0) & (d <= t1))})
     return [f for f in out if len(f["train"]) >= 200 and len(f["test"])]
 
 
@@ -37126,20 +37316,24 @@ def ar_run(P: Dict[str, pd.DataFrame], top_n: int = 1000, cost_bp: float = 10.0,
 # ── today's breaks ───────────────────────────────────────────────────────────────────────────────────────────────
 def ob_context_today(P: Dict[str, pd.DataFrame], names: List[str], today: date, opens: Dict[str, float]) -> pd.DataFrame:
     """Prior-close context for today's gappers, computed exactly as in training: the panel plus a row for today with
-    only the open filled; RS and the market series from every name."""
+    only the open filled; RS ranked inside the same ever-qualify floor training uses (not the full unfiltered panel)."""
     tday = pd.Timestamp(today)
-    C = P["close"]
-    mkt = np.exp(np.log(C).diff().median(axis=1).fillna(0).cumsum())
+    C, V = P["close"], P["volume"]
+    keep = ((C * V).max() >= OB_DEFAULTS["pxvol"] * 1e6) & (C.max() >= OB_DEFAULTS["min_px"])
+    keep_cols = [c for c in C.columns if bool(keep.get(c, False))]
+    if not keep_cols:
+        keep_cols = list(C.columns)
+    # include today's gappers even if they sit outside the floor (same as training attach)
+    cols = list(dict.fromkeys(list(keep_cols) + list(names)))
+    mkt = np.exp(np.log(C[cols]).diff().median(axis=1).fillna(0).cumsum())
     mkt = pd.concat([mkt, pd.Series([mkt.iloc[-1]], index=[tday])])
     sub = {}
     for k in ("open", "high", "low", "close", "volume"):
-        x = P[k][names].iloc[-300:]
-        sub[k] = pd.concat([x, pd.DataFrame([[np.nan] * len(names)], index=[tday], columns=names)])
-    sub["open"].loc[tday] = [opens.get(t, np.nan) for t in names]
+        x = P[k][cols].iloc[-300:]
+        sub[k] = pd.concat([x, pd.DataFrame([[np.nan] * len(cols)], index=[tday], columns=cols)])
+    sub["open"].loc[tday, names] = [opens.get(t, np.nan) for t in names]
     ctx = ob_daily_context(sub, mkt)
-    out = pd.DataFrame({k: v.iloc[-1] for k, v in ctx.items()})
-    rs = (C.iloc[-1] / C.iloc[-64] - 1).rank(pct=True)
-    out["rs3m"] = rs.reindex(out.index)
+    out = pd.DataFrame({k: v.iloc[-1] for k, v in ctx.items()}).reindex(names)
     return out
 
 
@@ -37580,12 +37774,23 @@ def render_orb(cfg, uni: pd.DataFrame, ab, bars: Dict[str, pd.DataFrame], bench_
                 if t in Lv.index:
                     o_ = Lv.at[t, "open_live"]
                     opens[t] = float(o_) if np.isfinite(o_) else float(Lv.at[t, "last"])
-        client = ObDemoClient(P) if src == "demo" else ObClient(cfg["key"])
         if src == "demo":
             today = P["close"].index[-1].date()
             opens = {t: float(P["open"][t].iloc[-1]) for t in (names or list(P["close"].columns[:10]))}
             names = names or list(P["close"].columns[:10])
-            P = {k: v.iloc[:-1] for k, v in P.items()}
+            # history for context/alphas; client gets a stub today (OHLC = open) so minutes can't plant volume from the close
+            P_hist = {k: v.iloc[:-1] for k, v in P.items()}
+            stub = {}
+            o_last = P["open"].iloc[-1]
+            for k in P:
+                row = P[k].iloc[[-1]].copy()
+                if k in ("high", "low", "close"):
+                    row.iloc[0] = o_last.reindex(row.columns).to_numpy()
+                stub[k] = pd.concat([P_hist[k], row])
+            client = ObDemoClient(stub)
+            P = P_hist
+        else:
+            client = ObClient(cfg["key"])
         a_today = None
         if names and ob_has_alphas(saved_tr["rows"]):
             try:
@@ -38772,16 +38977,19 @@ def rk_train(ev: pd.DataFrame, horizon: int, K: int = 5, folds: int = 5, progres
     return out
 
 
-def rk_alive(C: pd.DataFrame, P: Optional[Dict[str, pd.DataFrame]], cap: float = 3.0) -> np.ndarray:
+def rk_alive(C: pd.DataFrame, P: Optional[Dict[str, pd.DataFrame]], cap: float = 3.0,
+             fail_n: int = 5, fail_r: float = 0.0) -> np.ndarray:
     """Which candidates are still worth a look: False where a session after the signal has already traded down to the
     setup's stop (the planned level: the signal close less plan_risk_atr ATRs, held to 0.5-cap ATR, as the ledger sizes
-    it). A recent signal has no label yet, so its status alone can't say this. Unknown names or levels count as alive."""
+    it), or where the Simulation-style time stop has already fired (close of session `fail_n` after the next-open entry
+    under entry + fail_r·R; defaults match the trim-and-trail plan). A recent signal has no label yet, so its status
+    alone can't say this. Unknown names or levels count as alive."""
     out = np.ones(len(C), bool)
     if P is None or not len(C) or not {"plan_risk_atr", "atr_pct", "date", "ticker"} <= set(C.columns):
         return out
     idx, cols = P["close"].index, P["close"].columns
     ri, cj = idx.get_indexer(pd.DatetimeIndex(C["date"])), cols.get_indexer(C["ticker"].to_numpy())
-    Cl, Lo = P["close"].to_numpy(float), P["low"].to_numpy(float)
+    Cl, Lo, Op = P["close"].to_numpy(float), P["low"].to_numpy(float), P["open"].to_numpy(float)
     pr, ap = C["plan_risk_atr"].to_numpy(float), C["atr_pct"].to_numpy(float)
     for k in range(len(C)):
         if ri[k] < 0 or cj[k] < 0 or ri[k] + 1 >= len(idx) or not (np.isfinite(pr[k]) and np.isfinite(ap[k])):
@@ -38790,6 +38998,16 @@ def rk_alive(C: pd.DataFrame, P: Optional[Dict[str, pd.DataFrame]], cap: float =
         lows = Lo[ri[k] + 1:, cj[k]]
         if np.isfinite(stop) and np.isfinite(lows).any() and np.nanmin(lows) <= stop:
             out[k] = False
+            continue
+        # next-open entry; time-stop check once at session fail_n (status 3 never becomes a cut outcome on its own)
+        e_i = ri[k] + 1
+        if fail_n > 0 and e_i + fail_n - 1 < len(idx) and np.isfinite(Op[e_i, cj[k]]):
+            entry = float(Op[e_i, cj[k]])
+            risk = entry - stop if np.isfinite(stop) else np.nan
+            if np.isfinite(risk) and risk > 0:
+                lvl = entry + float(fail_r) * risk
+                if float(Cl[e_i + fail_n - 1, cj[k]]) < lvl:
+                    out[k] = False
     return out
 
 
@@ -41277,12 +41495,19 @@ def sim_knn_check(ev: pd.DataFrame, feats: List[str], sc: Dict[str, Any], cutoff
     """Out of sample: does the look-alike average of R predict a trade better than the setup's plain average? For
     every completed trade after the cutoff, the K nearest completed trades of the same setup before it (by the
     same indicators) give a weighted mean R. One vote per setup and date; the information coefficient is the rank
-    correlation of the look-alike forecast's deviation from the setup average with the realized deviation."""
-    done = ev[(ev["status"] == 0) & ~ev["setup"].isin(RK_SKIP) & np.isfinite(ev["r"])]
+    correlation of the look-alike forecast's deviation from the setup average with the realized deviation.
+    The feature scaler is fit on pre-cutoff rows only (the paths view's full-sample scaler is ignored here). Neighbors
+    must also have finished by the cutoff when exit_date is present, so their R is not realized inside the holdout."""
+    done = ev[(ev["status"] == 0) & ~ev["setup"].isin(RK_SKIP) & np.isfinite(ev["r"])].copy()
+    if "exit_date" in done.columns:
+        done["_exit"] = pd.to_datetime(done["exit_date"])
     rng = np.random.default_rng(seed)
     parts = []
     for sid, g in done.groupby("setup", sort=False):
-        pre, post = g[g["date"] < cutoff], g[g["date"] >= cutoff]
+        pre = g[g["date"] < cutoff]
+        if "_exit" in pre.columns:
+            pre = pre[pre["_exit"].isna() | (pre["_exit"] <= cutoff)]
+        post = g[g["date"] >= cutoff]
         if len(pre) < 60 or len(post) < 20:
             continue
         if len(pre) > max_pre:
@@ -41291,7 +41516,8 @@ def sim_knn_check(ev: pd.DataFrame, feats: List[str], sc: Dict[str, Any], cutoff
             post = post.iloc[np.sort(rng.choice(len(post), max_post, replace=False))]
         base = float(pre["r"].mean())
         if feats:
-            Zp, Zq = sim_transform(pre[feats], sc), sim_transform(post[feats], sc)
+            sc_pre = sim_scaler(pre[feats])          # holdout features must not set winsor / mean / sd
+            Zp, Zq = sim_transform(pre[feats], sc_pre), sim_transform(post[feats], sc_pre)
             k = min(K, len(pre))
             pred = np.empty(len(post))
             rp = pre["r"].to_numpy(float)
@@ -42162,8 +42388,9 @@ def _sim_paths(run: Dict[str, Any], ev: pd.DataFrame, prm: Dict[str, Any], feats
             "weight": P_(format="%.2f"), "scale": P_("vol rescale", format="%.2f")})
     with st.expander("Do look-alikes beat the setup's plain average? (out of sample)"):
         note("For every completed trade after the holdout cutoff, the look-alike forecast uses only trades of the same "
-             "setup before the cutoff. One vote per setup and date. It uses each look-alike's own R (its own stop), "
-             "not re-simulated paths, so it checks the indicators rather than the path machinery.")
+             "setup that finished before the cutoff. Features are standardized on that pre-cutoff pool only. One vote "
+             "per setup and date. It uses each look-alike's own R (its own stop), not re-simulated paths, so it checks "
+             "the indicators rather than the path machinery.")
         if cutoff is None:
             note("No completed trades.")
         elif st.button("Run the check", key="sim_check_go") or ss.get("sim_check_key") == (run["rid"], tuple(feats), K, str(cutoff)):
@@ -42715,6 +42942,7 @@ def pos_status(P: Dict[str, pd.DataFrame], pos: pd.DataFrame, rules: Dict[str, A
         # the plan's stop now
         ps = out["init_stop"]
         t_i = int(idx.get_indexer([reach_dt])[0]) if reached and pd.notna(reach_dt) else e     # the trim bar (else entry)
+        no_tgt = bool(rules.get("no_target"))
         if trimmed or reached:
             sr = float(rules.get("trim_stop_r", 0.0))
             if np.isfinite(sr):
@@ -42724,6 +42952,12 @@ def pos_status(P: Dict[str, pd.DataFrame], pos: pd.DataFrame, rules: Dict[str, A
                 lv_s = (ref_s - float(rules["trail_k"]) * atr[t].iloc[e:]).iloc[max(t_i - e, 0):]
                 if lv_s.notna().any():
                     ps = max(ps, float(lv_s.max()))
+        elif no_tgt and rules["kind"] in ("chandelier", "atr_close"):
+            # no-target plans trail from entry (trail_from="entry" in sim_trade_rules)
+            ref_s = (h_ if rules["kind"] == "chandelier" else c_).iloc[e:].cummax()
+            lv_s = ref_s - float(rules["trail_k"]) * atr[t].iloc[e:]
+            if lv_s.notna().any():
+                ps = max(ps, float(lv_s.max()))
         elif float(rules.get("be_r", 0)) > 0 and hi_s >= out["entry"] + float(rules["be_r"]) * R0:
             ps = max(ps, out["entry"])
         # the rest's exit: closes in a row under the average
@@ -42731,7 +42965,11 @@ def pos_status(P: Dict[str, pd.DataFrame], pos: pd.DataFrame, rules: Dict[str, A
         if ma is not None:
             mv = ma[t]
             ma_now = float(mv.iloc[-1])
-            cnt_from = e if (rules.get("no_target") or not reached) else t_i + 1     # the count starts after the trim
+            # trimmed without the target printing: still count from entry+1; no-target / unreached: from entry
+            if trimmed and not reached and not no_tgt:
+                cnt_from = e + 1
+            else:
+                cnt_from = e if (no_tgt or not reached) else t_i + 1
             below = (c_ < mv).iloc[cnt_from:].to_numpy()[::-1]
             under_n = (int(np.argmin(below)) if not below.all() else len(below)) if len(below) else 0
         # the time stop
@@ -43316,12 +43554,12 @@ def main() -> None:
     cfg = sidebar()
     mast = st.empty()
     status = st.empty()
-    top = st.tabs(["Command", "Brief", "Positions", "Market", "Stocks", "Options", "Grader", "Book", "Thesis", "Notes"])
+    top = st.tabs(["War Room", "Brief", "Positions", "Market", "Stocks", "Options", "Grader", "Book", "Thesis", "Notes"])
     with top[3]:
         M = st.tabs(["Climate", "Narratives", "Narrative charts", "Intermarket", "Mandelbrot", "Price action", "Breadth",
                      "Vol & sentiment", "CMT", "Macro"])
     with top[4]:
-        S = lab_tabs(["Screener", "Player card", "RS 8-week", "VWAP", "Leveraged", "RS leaders", "Group leaders", "IPO leaders", "Alphas", "Alphas by trade", "Calibration",
+        S = lab_tabs(["Screener", "Player card", "RS 8-week", "VWAP", "RS leaders", "Group leaders", "IPO leaders", "Alphas", "Alphas by trade", "Calibration",
                      "Setup ledger", "Expectancy & Kelly", "Simulation", "Trade ranker", "Breakout model (ORB)",
                      "30-min pivots", "Process plinko", "Scorecard", "Learned ranker", "Name stack", "Filings & flows", "Quality",
                      "Kelly: stock trades"])
@@ -43476,12 +43714,6 @@ def main() -> None:
                 render_aw(cfg, ab)
             except Exception as e:
                 warnbox(f"VWAP: {type(e).__name__}: {e}")
-    if "Leveraged" in S:
-        with S["Leveraged"]:
-            try:
-                render_lev(cfg, ab, bars, bench_bars)
-            except Exception as e:
-                warnbox(f"Leveraged: {type(e).__name__}: {e}")
     if "RS leaders" in S:
         with S["RS leaders"]:
             try:
@@ -43655,7 +43887,7 @@ def main() -> None:
     with top[2]:                                       # after the Brief, so its list is fresh; a fragment: its controls rerun only it
         (st.fragment(render_positions_safe) if hasattr(st, "fragment") else render_positions_safe)(cfg, ab, bench_bars, ctx, bars)
     with top[0]:
-        render_command(clim, mand, ab, stack, hits, cfg["refuse"])
+        render_command(cfg, clim, mand, ab, stack, hits, cfg["refuse"], bars, bench_bars, imk)
 
     asof = str(ab["asof"].date()) if ab else (str(closes.index[-1].date()) if len(closes) else "n/a")
     via = ", ".join(f"{v} {k}" for k, v in src_counts.items())

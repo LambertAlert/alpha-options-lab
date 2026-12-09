@@ -21,7 +21,7 @@ labels = [t.label for t in at.tabs]
 gone = sorted(L.CLOUD_HIDE & set(labels))
 print("tabs:", len(labels), "| hidden ones still there:", gone)
 assert not gone, gone
-for keep in ("Screener", "VWAP", "Leveraged", "Intermarket", "Vol desk", "Kelly: stock trades", "Kelly: spreads", "Learned ranker"):
+for keep in ("Screener", "VWAP", "Player card", "Intermarket", "Vol desk", "Kelly: stock trades", "Kelly: spreads", "Learned ranker"):
     assert keep in labels, keep
 bad = [m.value[:200] for m in at.markdown if "warnbox" in m.value and re.search(r"(Error|Exception): ", m.value)]
 assert not bad, bad
