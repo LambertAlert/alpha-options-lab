@@ -1,0 +1,1 @@
+"""Market's sub-tabs."""
