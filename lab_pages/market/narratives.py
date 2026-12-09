@@ -58,8 +58,7 @@ past data only, and each day's state comes from a forward pass that never sees l
 
 #### How to use it
 These are weather, not signals: they set *sit, reroute or size*, never which name to buy. The Setup ledger records all
-of them for every trade, so split the ledger by narrative to see which of your setups work in which tape, and the Trade
-ranker uses them as inputs (its "market context" test says whether they add anything out of sample).
+of them for every trade, so the ledger can show which of your setups work in which tape.
 
 #### Sources
 [Cieslak & Pang (2021), Common Shocks in Stocks and Bonds](https://www.nber.org/papers/w28184) ·

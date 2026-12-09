@@ -128,49 +128,6 @@ base = L.spread_panel({"open": o2, "high": h2, "low": l2, "close": c2}, "cs").il
 gapped = L.spread_panel(Pg, "cs").iloc[30:].mean().iloc[0]
 check("cs: 3% gaps every 5 days barely move it", abs(gapped - base) < 0.0025, (base, gapped))
 
-print("Excursions")
-g = pd.DataFrame({"r": [2.0, -1.0, 0.5, -1.0, 3.0, -0.4],
-                  "mae_r": [-0.2, -1.0, -0.6, -1.0, -0.4, -0.7],
-                  "mfe_r": [2.0, 0.3, 1.2, 1.1, 3.5, 0.2],
-                  "outcome": [0, 1, 2, 1, 3, 2]})
-st = L.exc_stop_curve(g, [0.5, 1.0])
-# stop at 0.5R: trades 1, 2, 3, 5 hit it -> [2, -.5, -.5, -.5, 3, -.5]
-check("tighter stop E[R]", abs(st["er"].iloc[0] - np.mean([2, -.5, -.5, -.5, 3, -.5])) < 1e-12, st["er"].iloc[0])
-check("tighter stop: winners lost", abs(st["winners_lost"].iloc[0] - 1 / 3) < 1e-12)
-check("stop at the original 1R changes nothing", abs(st["er"].iloc[1] - g["r"].mean()) < 1e-12)
-check("E[R] per new risk = E[R] / k", np.allclose(st["er_risk"], st["er"] / st["stop_r"]))
-tg = L.exc_target_curve(g, [1.0])
-# target 1R: trades 0, 2, 3, 4 reached it -> [1, -1, 1, 1, 1, -.4]
-check("fixed target E[R]", abs(tg["er"].iloc[0] - np.mean([1, -1, 1, 1, 1, -.4])) < 1e-12)
-check("fixed target reach rate", abs(tg["p_reach"].iloc[0] - 4 / 6) < 1e-12)
-so = L.exc_scale_out(g, [1.0], 0.5)
-want = np.mean([1.5, -1, 0.75, 0.0, 2.0, -0.4])
-check("scale-out exact", abs(so["er"].iloc[0] - want) < 1e-12, so["er"].iloc[0])
-check("scale-out frac 0 = original", abs(L.exc_scale_out(g, [1.0], 0.0)["er"].iloc[0] - g["r"].mean()) < 1e-12)
-check("scale-out frac 1 = fixed target", abs(L.exc_scale_out(g, [1.0], 1.0)["er"].iloc[0] - tg["er"].iloc[0]) < 1e-12)
-sm = L.exc_summary(g)
-check("summary: winners' median MAE", abs(sm["win_mae_med"] - (-0.4)) < 1e-12)
-check("summary: losers that ran 1R first", abs(sm["loss_mfe_ge1"] - 1 / 3) < 1e-12)
-check("summary: capture", abs(sm["capture"] - np.mean([2, .5, 3]) / np.mean([2, 1.2, 3.5])) < 1e-12)
-
-# edge ratio on a planted path: every name rises 1 ATR a day for 5 days after the signal, then falls
-idx = pd.bdate_range("2023-01-02", periods=80)
-names = [f"N{j}" for j in range(30)]
-base = np.full((80, 30), 100.0)
-for t in range(41, 46):
-    base[t:] += 1.0
-base[46:] -= np.arange(1, 35)[:, None] * 0.5
-C_ = pd.DataFrame(base, index=idx, columns=names)
-Pp = {"open": C_, "high": C_ + 0.5, "low": C_ - 0.5, "close": C_}
-ev = pd.DataFrame({"ticker": names, "i": 40, "date": idx[40], "entry": 101.0})   # day 1 low 100.5: MAE 0.5 ATR
-er = L.edge_ratio_curve(Pp, ev, max_d=20)
-check("edge ratio computed", len(er) >= 15, len(er))
-check("edge ratio on day 3 = 2.5 / 0.5", abs(er.loc[er["day"] == 3, "edge_ratio"].iloc[0] - 5) < 1e-9, er.head(4))
-check("MFE flat after the peak", er["mfe_atr"].iloc[-1] == er["mfe_atr"].max())
-check("MAE grows after the drop", er["mae_atr"].iloc[-1] > er["mae_atr"].iloc[5])
-ev2 = ev.drop(columns="i")
-check("aligned by date", L.edge_ratio_curve(Pp, ev2, max_d=20).equals(er))
-
 print("Per-event cost in lg_label")
 n, k = 60, 4
 r2 = np.random.default_rng(5)

@@ -13,9 +13,9 @@ import pandas as pd
 import streamlit as st
 
 from alpha_options_lab import (
-    AM_CAT_SIDES, C_ACCENT, C_BLUE, C_GREEN, C_MUTED, C_RED, LG_SETUPS, PC_LOOK, PC_STATS, PC_STYLE_PHI, PC_STYLE_VR,
-    PC_Z_THR, UNIVERSE_DAYS, _alt, _esc, _n, _su_when, aw_block, get_bars, kpi_html, kpi_row, lab_cloud, md, memo,
-    note, pc_card, pc_percentiles, pc_universe, sec, show_chart, show_df, warnbox,
+    AM_CAT_SIDES, C_ACCENT, C_BLUE, C_GREEN, C_MUTED, C_RED, PC_LOOK, PC_STATS, PC_STYLE_PHI, PC_STYLE_VR, PC_Z_THR,
+    UNIVERSE_DAYS, _alt, _esc, _n, _su_when, aw_block, get_bars, kpi_html, kpi_row, md, memo, note, pc_card,
+    pc_percentiles, pc_universe, sec, show_chart, show_df, warnbox,
 )
 
 
@@ -236,23 +236,6 @@ def render_pc(cfg, uni: pd.DataFrame, ab: Optional[Dict[str, Any]], bars: Dict[s
             notes.append(f"VWAP: {a_.at[t, 'vw_state'].lower()}" + (f", {vs_[0].lower() + vs_[1:]} {_su_when(a_.at[t, 'vw_setup_age'])}" if vs_ else ""))
     except Exception:
         pass
-    res = ss.get("lg_res")
-    run = (res or {}).get("runs", {}).get("list") if res and not lab_cloud() else None
-    if run is not None and run.get("ev") is not None and len(run["ev"]):
-        ev = run["ev"]
-        mine = ev[(ev["ticker"] == t) & (ev["status"] == 0)]
-        if len(mine):
-            sec("Its record in your Setup ledger")
-            g = mine.groupby("setup").agg(trades=("r", "size"), avg=("r", "mean"), hit=("r", lambda x: float((x > 0).mean())),
-                                          slug=("r", lambda x: float(x[x > 0].mean()) if (x > 0).any() else np.nan),
-                                          best=("r", "max")).reset_index()
-            g["setup"] = g["setup"].map(lambda s_: LG_SETUPS.get(s_, (None, s_))[1])
-            show_df(g.sort_values("trades", ascending=False), column_config={
-                "setup": st.column_config.TextColumn("setup", width="large"), "trades": P_(format="%d"),
-                "avg": P_("avg R", format="%+.2f"), "hit": P_("batting average (win rate)", format="%.3f"),
-                "slug": P_("slugging (avg winning R)", format="%.2f"), "best": P_("best R", format="%+.2f")})
-            note("Batting average = the share of its trades that won, slugging = the average R of the winners. A handful "
-                 "of trades on one name is a small sample: read it as a scouting note, not a projection.")
     if notes:
         note("Scouting notes from the rest of the lab: " + "; ".join(notes) + ".")
     with st.expander("How the player card works"):

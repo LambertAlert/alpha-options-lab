@@ -10,6 +10,6 @@ scikit-learn==1.9.1
 pyarrow==26.0.0
 tzdata                # Windows has no built-in time zone database; the lab's Eastern-time clock needs this
 # Optional: the tabs that use them say so when they are missing
-torch==2.15.0         # Stocks > Breakout model (ORB), Learned ranker
+torch==2.15.0         # Stocks > Breakout model (ORB)
 lightgbm==4.7.0       # optional booster for the breakout model
 openpyxl==3.1.5       # Excel export

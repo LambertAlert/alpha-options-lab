@@ -1,5 +1,5 @@
 """Headless sweep of Stockbee's EP 9 million across the app (demo data): Screener column, Brief > Setups scan,
-movers flag, the Setup ledger's EP family and the Simulation's Brief board."""
+movers flag, and planted names reaching the Brief."""
 import os, time, warnings; warnings.filterwarnings("ignore")
 os.environ["LAB_SOURCE"] = "demo"
 from streamlit.testing.v1 import AppTest
@@ -37,34 +37,6 @@ at.multiselect(key="su_fams").set_value(["EP 9M"]).run(); assert not at.exceptio
 print("EP 9M scan alone: ok")
 at.multiselect(key="su_fams").set_value(list(fams.options)).run(); assert not at.exception, E(at)
 
-# ledger with the EP family (on by default), at the default $10 floor and at $3
-print("ledger families:", at.multiselect(key="lg_fams").value)
-at.button(key="lg_go").click().run(); assert not at.exception, E(at)
-def ep_rows(at):
-    for d in frames(at):
-        if "Setup" in d.columns and "Deflated Sharpe" in d.columns:
-            x = d[d["Setup"].astype(str).str.contains("EP 9 million")]
-            x = x[x["Split"].astype(str) == "all"] if "Split" in x.columns else x
-            return x[[c for c in ("Setup", "Verdict", "Trades", "E[R]", "Deflated Sharpe") if c in x.columns]]
-    return None
-r10 = ep_rows(at)
-print(f"ledger built ({time.time() - t0:.0f}s), EP rows at $10:", None if r10 is None else r10.round(3).to_dict("records"))
-at.number_input(key="lg_px").set_value(3.0).run()
-at.number_input(key="lg_dv").set_value(3.0).run()
-at.button(key="lg_go").click().run(); assert not at.exception, E(at)
-r3 = ep_rows(at)
-print(f"ledger rebuilt ({time.time() - t0:.0f}s), EP rows at $3:", None if r3 is None else r3.round(3).to_dict("records"))
-print("ledger guide has the EP section:", "The EP family (Stockbee's EP 9 million)" in md(at))
-at.selectbox(key="lg_split").set_value("family").run() if any(w.key == "lg_split" and "family" in w.options for w in at.selectbox) else None
-assert not at.exception, E(at)
-
-# simulation board
-at.radio(key="sim_part").set_value("paths").run(); assert not at.exception, E(at)
-B = [d for d in frames(at) if "verdict" in d.columns and "brief" in d.columns]
-if B:
-    b = B[0]
-    print("simulation board rows:", len(b), "| EP setups simulated:",
-          int(b["setup"].astype(str).str.contains("EP 9 million").sum()) if "setup" in b else "n/a")
 print("exceptions:", E(at), f"| {time.time() - t0:.0f}s")
 
 # planted EP 9M names (the demo has none live this week): the Brief scan, cards, plan and caution lines

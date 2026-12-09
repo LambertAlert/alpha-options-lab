@@ -5,7 +5,6 @@ alpha_options_lab.py, which imports this module from main()."""
 from __future__ import annotations
 
 import time
-import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -13,14 +12,13 @@ import pandas as pd
 import streamlit as st
 
 from alpha_options_lab import (
-    BRIEF_COND_COLOR, BRIEF_SIZE, CAT_ORDER, C_ACCENT, LG_SETUPS, LK_CAP_LOOKUPS, LK_DEFAULTS, LK_MIN_FRESH,
-    NAR_RISK_OFF, PK_MIN_N, POS_ACTIONS, PV_DEFAULTS, PlanError, REGIME_COLOR, SU_MIN_ADR, _kpi_txt, _n, aw_block,
-    brief_phase, brief_snapshot, build_brief, et_today, hero_html, kpi_html, kpi_row, last_completed_session,
-    lg_demo_market, lg_state_params, lk_apply_caps, lk_caps, lk_demo_snapshot, lk_ep_gap, lk_features, lk_live,
-    lk_scan, lk_whole_panel, load_book, market_condition, mc_favored, mc_posture, md, memo, note, panel_from_bars,
-    pct, pick_hits, pk_build, pk_name_rows, pk_paths, pos_book_rows, pos_status, pv_fetcher, pv_run, sec,
-    session_phase, session_volume_frac, show_df, sim_brief_pack, sim_plan_of, sim_trade_rules, snap_asof,
-    su_candidates, su_frame, su_rank, tl_metrics, warnbox,
+    BRIEF_COND_COLOR, BRIEF_SIZE, CAT_ORDER, C_ACCENT, LK_CAP_LOOKUPS, LK_DEFAULTS, LK_MIN_FRESH, NAR_RISK_OFF,
+    PV_DEFAULTS, PlanError, REGIME_COLOR, SU_MIN_ADR, _kpi_txt, _n, aw_block, brief_phase, brief_snapshot,
+    build_brief, et_today, hero_html, kpi_html, kpi_row, last_completed_session, lg_demo_market, lk_apply_caps,
+    lk_caps, lk_demo_snapshot, lk_ep_gap, lk_features, lk_live, lk_scan, lk_whole_panel, market_condition, mc_favored,
+    mc_posture, md, memo, note, panel_from_bars, pct, pick_hits, pv_fetcher, pv_run, sec, session_phase,
+    session_volume_frac, show_df, sim_brief_pack, sim_plan_of, snap_asof, su_candidates, su_frame, su_rank,
+    tl_metrics, warnbox,
 )
 
 
@@ -142,17 +140,6 @@ def wr_build_luk_premarket(cfg, ab, bars, bench_bars, whole: bool = False, n: in
             "n": len(luk_rows), "panel": panel}
 
 
-def wr_build_plinko(cfg, ab) -> Dict[str, Any]:
-    if ab is None:
-        return {"ok": False, "msg": "Load a universe before building Plinko."}
-    with st.spinner("Building Process plinko for the hub…"):
-        rec = pk_build(cfg, ab, st.session_state)
-        H = rec["H"]
-        rec["paths_all"] = pk_paths(H["D"], min_n=1, min_dates=1)
-        rec.setdefault("paths_by_n", {})[PK_MIN_N] = pk_paths(H["D"], min_n=PK_MIN_N)
-    return {"ok": True, "msg": f"Plinko built on the loaded list ({ab['P']['close'].shape[1]} names).",
-            "panel": "list"}
-
 
 def wr_build_pv_pick(cfg, ab, pick: str) -> Dict[str, Any]:
     """Run (or refresh) the 30m study for one pick into `_pv_res`."""
@@ -205,24 +192,11 @@ def wr_build_pv_pick(cfg, ab, pick: str) -> Dict[str, Any]:
     return {"ok": True, "msg": f"30m updated for {pick} ({n_tr} trades in cache).", "panel": "list"}
 
 
-def wr_seat_verb(pk_row: Optional[pd.Series], aw_failed: bool, bottom: bool) -> Tuple[str, str]:
-    """Traffic-light seat verb: HOLD / WATCH / CUT / NO SEAT (Positions/Brief tone)."""
-    if pk_row is None:
-        return "NO SEAT", "bad"
-    route = str(pk_row.get("route") or "")
-    if "not in the funnel" in route:
-        return "NO SEAT", "bad"
-    if aw_failed or bottom:
+def wr_seat_verb(aw_failed: bool, have_aw: bool) -> Tuple[str, str]:
+    """Traffic-light seat verb from the anchored VWAP read: CUT when the setup failed, WATCH with nothing to read."""
+    if aw_failed:
         return "CUT", "bad"
-    er = _n(pk_row.get("er"), np.nan)
-    rank = str(pk_row.get("rank") or "")
-    if rank.startswith("too thin") or (np.isfinite(er) and abs(er) < 0.15):
-        return "WATCH", "warn"
-    if np.isfinite(er) and er > 0:
-        return "HOLD", "good"
-    if np.isfinite(er) and er < 0:
-        return "CUT", "bad"
-    return "WATCH", "warn"
+    return ("HOLD", "good") if have_aw else ("WATCH", "warn")
 
 
 def wr_plan_verb(plan: Optional[Dict], luk_hit: Optional[Dict], mc_risk: str, seat_verb: str) -> Tuple[str, str]:
@@ -242,21 +216,6 @@ def wr_plan_verb(plan: Optional[Dict], luk_hit: Optional[Dict], mc_risk: str, se
     if plan:
         return "WATCH", "warn"
     return "WATCH", "warn"
-
-
-def wr_rank_bottom_decile(rank_txt: str, n_paths: int) -> bool:
-    """True when plinko rank is in the worst 10% of ranked paths."""
-    s = str(rank_txt or "")
-    if "of" not in s or s.startswith("too thin"):
-        return False
-    try:
-        left, right = s.split("of", 1)
-        r, n = int(left.strip()), int(right.strip().split()[0])
-        if n <= 0:
-            return False
-        return r > max(1, int(0.9 * n))
-    except Exception:
-        return False
 
 
 def wr_clean(v: Any, fallback: str = "") -> str:
@@ -337,24 +296,22 @@ def wr_seat_avwap_30m(pick: str, ab, ss) -> Tuple[bool, List[str]]:
 
 
 def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_bars=None, imk=None) -> None:
-    """War Room morning hub: gate → names → seat → plan → book (Phase 2–3 build buttons + decision quality)."""
+    """War Room morning hub: gate → names → seat → plan (Phase 2–3 build buttons + decision quality)."""
     ss = st.session_state
     bars = bars or {}
     bench_bars = bench_bars or {}
-    uni = cfg.get("uni")
     phase = session_phase()
     n_list = int(ab["P"]["close"].shape[1]) if ab is not None else 0
     surv = f"Survivorship: hub reads your loaded list ({n_list} names)" if n_list else "Survivorship: no list loaded yet"
     note(f"War Room · {phase} · {surv}. Deep tabs stay for the full read.")
 
     # ── BUILD / REFRESH (Phase 2) ───────────────────────────────────────────
-    sec("Build / refresh (same caches as Brief · Luk · Plinko · 30m)")
+    sec("Build / refresh (same caches as Brief · Luk · 30m)")
     whole = st.toggle("Luk Premarket: whole US market", value=False, key="wr_luk_whole",
                       help="Off = your list only (faster). On = Massive/demo whole-market panel when available.")
-    b1, b2, b3, b4 = st.columns(4)
+    b1, b2, b4 = st.columns(3)
     go_brief = b1.button("Refresh Brief pack", key="wr_go_brief", help="Writes brief_top like Brief → Setups.")
     go_luk = b2.button("Refresh Luk Premarket", key="wr_go_luk", help="Top-10 Premarket into wr_luk_top.")
-    go_pk = b3.button("Build Plinko", key="wr_go_pk", type="primary", help="Writes _pk like Stocks → Process plinko.")
     go_pv = b4.button("Check 30m for pick", key="wr_go_pv", help="Runs 30m for the selected name into _pv_res.")
     msgs = []
     if go_brief:
@@ -363,8 +320,6 @@ def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_ba
     if go_luk:
         with st.spinner("Luk Premarket top-10…"):
             msgs.append(wr_build_luk_premarket(cfg, ab, bars, bench_bars, whole=whole, n=10))
-    if go_pk:
-        msgs.append(wr_build_plinko(cfg, ab))
     if go_pv:
         msgs.append(wr_build_pv_pick(cfg, ab, ss.get("today_pick") or ""))
     for m in msgs:
@@ -538,66 +493,21 @@ def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_ba
     sec("C · Seat")
     pick = ss.get("today_pick") or ""
     seat_verb, seat_tone = "NO SEAT", "bad"
-    pk_row = None
     aw_failed = False
-    bottom = False
-    n_paths = 0
     if not pick:
         note("Pick a name in band B — or refresh Brief/Luk first.")
     else:
-        c1, c2 = st.columns(2)
-        with c1:
-            st.markdown(f"**{pick}** · process seat · *list panel*")
-            rec = ss.get("_pk")
-            if not rec:
-                note("Plinko missing — press **Build Plinko** above.")
-            else:
-                try:
-                    H, S = rec["H"], rec["S"]
-                    day = S["trend"].index[-1]
-                    pbn = rec.setdefault("paths_by_n", {})
-                    paths = pbn.get(PK_MIN_N)
-                    if paths is None:
-                        paths = pk_paths(H["D"], min_n=PK_MIN_N)
-                        pbn[PK_MIN_N] = paths
-                    n_paths = len(paths) if paths is not None else 0
-                    if "paths_all" not in rec:
-                        rec["paths_all"] = pk_paths(H["D"], min_n=1, min_dates=1)
-                    NR = pk_name_rows(S, H, paths, day, [pick], paths_all=rec["paths_all"])
-                    if len(NR):
-                        pk_row = NR.iloc[0]
-                        bottom = wr_rank_bottom_decile(str(pk_row.get("rank") or ""), n_paths)
-                        er = _n(pk_row.get("er"), np.nan)
-                        er_xs = _n(pk_row.get("er_xs"), np.nan)
-                        tone = "good" if np.isfinite(er) and er > 0 else ("bad" if np.isfinite(er) and er < 0 else "")
-                        kpi_row([kpi_html("Route", str(pk_row.get("rank") or "—"), str(pk_row.get("route") or "")[:90],
-                                          "bad" if bottom else tone),
-                                 kpi_html("E[R]", f"{er:+.2f}" if np.isfinite(er) else "n/a",
-                                          f"xs {er_xs:+.2f}; {pk_row.get('state') or ''}" if np.isfinite(er_xs) else str(pk_row.get("state") or ""),
-                                          "bad" if bottom else tone),
-                                 kpi_html("Mix", f"{_n(pk_row.get('p_run'), np.nan):.0f}% run" if np.isfinite(_n(pk_row.get('p_run'), np.nan)) else "—",
-                                          f"{_n(pk_row.get('p_cut'), np.nan):.0f}% cut · {int(_n(pk_row.get('trades'), 0))} trades"
-                                          if np.isfinite(_n(pk_row.get("p_cut"), np.nan)) else f"{int(_n(pk_row.get('trades'), 0))} trades")])
-                        if bottom:
-                            warnbox(f"WORST-PATH: {pick} sits in the bottom decile of ranked plinko routes "
-                                    f"({pk_row.get('rank')}). Prefer another name or size down.")
-                    else:
-                        note(f"{pick}: no plinko seat that session.")
-                except Exception as e:
-                    warnbox(f"Plinko seat: {type(e).__name__}: {e}")
-            st.caption("Open in **Stocks → Process plinko**. Plinko history = today's loaded list (survivorship).")
-        with c2:
-            st.markdown(f"**{pick}** · AVWAP + 30m")
-            aw_failed, aw_lines = wr_seat_avwap_30m(pick, ab, ss)
-            # One short block only — never dump the AVWAP row (None/NaN cells become a chip wall in Streamlit)
-            if not aw_lines:
-                note("AVWAP/30m: nothing to show — press Check 30m for pick, or need bars.")
-            else:
-                for ln in aw_lines:
-                    (warnbox if (aw_failed and ln.startswith("AVWAP")) else note)(ln)
-            st.caption("Open in **Stocks → VWAP / 30-min pivots**.")
-        seat_verb, seat_tone = wr_seat_verb(pk_row, aw_failed, bottom)
-        kpi_row([kpi_html("Seat", seat_verb, f"{pick} · process + AVWAP", seat_tone)])
+        st.markdown(f"**{pick}** · AVWAP + 30m")
+        aw_failed, aw_lines = wr_seat_avwap_30m(pick, ab, ss)
+        # One short block only — never dump the AVWAP row (None/NaN cells become a chip wall in Streamlit)
+        if not aw_lines:
+            note("AVWAP/30m: nothing to show — press Check 30m for pick, or need bars.")
+        else:
+            for ln in aw_lines:
+                (warnbox if (aw_failed and ln.startswith("AVWAP")) else note)(ln)
+        st.caption("Open in **Stocks → VWAP / 30-min pivots**.")
+        seat_verb, seat_tone = wr_seat_verb(aw_failed, bool(aw_lines))
+        kpi_row([kpi_html("Seat", seat_verb, f"{pick} · AVWAP", seat_tone)])
 
     # ── D · PLAN ────────────────────────────────────────────────────────────
     sec("D · Plan")
@@ -630,8 +540,6 @@ def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_ba
         if not plan and not (luk_hit and luk_hit.get("kind") == "fade"):
             note(f"{pick}: no Brief plan cached — Refresh Brief pack, or use Luk/AVWAP levels.")
         cautions = []
-        if bottom:
-            cautions.append("Bottom-decile plinko route.")
         if mc and mc["risk"] == "High":
             cautions.append("Tape risk High: quarter size or cash.")
         if clim and str(clim["h"]["sticky"]) == "CRISIS":
@@ -641,49 +549,6 @@ def render_command(cfg, clim, mand, ab, stack, hits, refuse, bars=None, bench_ba
         if cautions:
             warnbox(" · ".join(cautions))
         st.info("Open in **Brief → Setups**. Playbook external. " + surv + ".")
-
-    # ── E · OPEN BOOK ───────────────────────────────────────────────────────
-    sec("E · Open book · To-do")
-    book = load_book()
-    rows0 = pos_book_rows(book)
-    if ab is None:
-        note("Load the universe to read open positions against the plan.")
-    elif rows0.empty or not rows0["ticker"].isin(ab["P"]["close"].columns).any():
-        note("No saved share positions in the loaded list. Open **Positions** to add rows.")
-        st.info("Open in **Positions** for hold / trim / swap.")
-    else:
-        try:
-            pos = rows0[rows0["ticker"].isin(ab["P"]["close"].columns)].copy()
-            pl = sim_plan_of(ss)
-            run = (ss.get("lg_res") or {}).get("runs", {}).get("list")
-            prm_l = dict(run["prm"]) if run else lg_state_params()[2]
-            rules = sim_trade_rules({**prm_l, "sim_plan": pl}, next(iter(LG_SETUPS)))
-            tag = zlib.crc32(repr(("wr_todo", sorted(pl.items()))).encode())
-            psig = zlib.crc32(pos.to_csv(index=False).encode())
-            Sx = memo(("wr_pos", str(ab["asof"]), psig, tag), lambda: pos_status(ab["P"], pos, rules))
-            good = Sx[Sx["action"] != "n/a"] if len(Sx) else Sx
-            todo = good[good["action"] != "hold"] if len(good) else good
-            holds = good[good["action"] == "hold"] if len(good) else good
-            if len(todo):
-                T = todo.assign(act=todo["actions"].map(lambda a_: " + ".join(POS_ACTIONS.get(x, x) for x in a_)))
-                cols = [c for c in ("ticker", "act", "days", "open_r", "last", "stop_now", "plan_stop", "why") if c in T.columns]
-                show_df(T[cols], height=min(320, 40 + 32 * len(T)),
-                        column_config={"act": st.column_config.TextColumn("action", width="medium"),
-                                       "open_r": st.column_config.NumberColumn(format="%+.2f"),
-                                       "last": st.column_config.NumberColumn(format="%.2f"),
-                                       "stop_now": st.column_config.NumberColumn(format="%.2f"),
-                                       "plan_stop": st.column_config.NumberColumn(format="%.2f"),
-                                       "why": st.column_config.TextColumn(width="large")})
-            else:
-                note("Nothing to do on open shares — plan says HOLD.")
-            if len(holds):
-                note("Holding: " + ", ".join(holds["ticker"].astype(str)))
-            bad = Sx[Sx["action"] == "n/a"] if len(Sx) else Sx
-            if len(bad):
-                note("Not read: " + "; ".join(f"{r_['ticker']}: {r_['why']}" for _, r_ in bad.iterrows()))
-        except Exception as e:
-            warnbox(f"Open book: {type(e).__name__}: {e}")
-        st.info("Open in **Positions** for continuation odds and hold-or-swap.")
 
     with st.expander("Alpha shortlist (composite · demoted)"):
         flow = ss.get("flow")

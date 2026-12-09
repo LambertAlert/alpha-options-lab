@@ -24,18 +24,6 @@ cards_on=md.count("Leading group #")
 at.toggle(key="su_ga").set_value(False).run(); assert not at.exception, E(at)
 md_off=" ".join(m.value for m in at.markdown); print("leading-group badges on/off:", cards_on, md_off.count("Leading group #"))
 at.toggle(key="su_ga").set_value(True).run()
-# ledger: build then split by the three ga splits
-at.button(key="lg_go").click().run(); assert not at.exception, E(at)
-print("ledger built", f"{time.time()-t0:.0f}s")
-for sp in ["ga_rule","ga_group","ga_rr"]:
-    at.selectbox(key="lg_split").set_value(sp).run(); assert not at.exception,(sp,E(at))
-    dfs=[d.value for d in at.dataframe]
-    hits=[d for d in dfs if hasattr(d,"columns") and any(c in d.columns for c in ("split","Split")) ]
-    labs=set()
-    for d in hits:
-        col="split" if "split" in d.columns else "Split"; labs|=set(map(str,d[col].unique()))
-    print(sp, sorted(labs)[:6])
-print("total", f"{time.time()-t0:.0f}s", "exceptions", E(at))
 # burst odds inside the lab
 at.selectbox(key="ga_pick").set_value(at.selectbox(key="ga_pick").options[0]).run(); assert not at.exception, E(at)
 md=" ".join(m.value for m in at.markdown)

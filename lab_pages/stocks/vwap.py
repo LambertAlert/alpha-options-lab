@@ -14,7 +14,7 @@ import streamlit as st
 from alpha_options_lab import (
     AW_EV_GAP, AW_EV_LB, AW_EV_VOL, AW_HOLD_MAX, AW_PINCH, AW_RECENT, AW_RECLAIM_AGE, AW_SETUPS, AW_STOP_ATR,
     AW_TOUCH, C_ACCENT, C_ACCENT2, C_BLUE, C_GREEN, C_MUTED, C_RED, C_TEXT, _alt, _n, _su_when, aw_block, aw_breadth,
-    aw_ledger_read, kpi_html, kpi_row, lab_cloud, note, sec, show_chart, show_df, warnbox,
+    kpi_html, kpi_row, note, sec, show_chart, show_df, warnbox,
 )
 
 
@@ -87,8 +87,7 @@ low is losing.
 - Stops: the line the setup leaned on, less {AW_STOP_ATR} ATR. Exits seed to a trailing stop.
 
 **What the lab adds.** Every setup in the ledger carries its AVWAP state and its distance from the high's line, so any
-family (MACD, 8-week, Zanger...) can be split by them (split list: "AVWAP state" and "Close vs the AVWAP from the
-high"). The table at the end of this page does that for you once the ledger is built.
+family (MACD, 8-week, Zanger...) can be read by them.
 
 **Limits.** Daily bars only: Shannon times entries on intraday charts against the session's VWAP. Each day's price is
 that day's VWAP on Massive and demo bars, the typical price on Yahoo bars. The anchors are rules standing in for
@@ -115,7 +114,6 @@ def aw_preset_mask(T: pd.DataFrame, k: str) -> pd.Series:
 
 
 def render_aw(cfg, ab: Optional[Dict[str, Any]]) -> None:
-    ss = st.session_state
     P_ = st.column_config.NumberColumn
     sec("Anchored VWAP: who is in profit since the high, the low and the last gap (Shannon)")
     if ab is None:
@@ -215,30 +213,5 @@ def render_aw(cfg, ab: Optional[Dict[str, Any]]) -> None:
                                "vw_pos_ev": P_("vs gap's line %", format="%+.1f"), "vw_age_ev": P_("gap, sessions ago", format="%.0f"),
                                "vw_pinch_w": P_("high-low lines apart, ATR", format="%.1f")})
         st.download_button("Download table (CSV)", T.to_csv(index=False), "anchored_vwap.csv", "text/csv", key="aw_dl")
-    res = ss.get("lg_res")
-    run = (res or {}).get("runs", {}).get("list") if res else None
-    in_cloud = lab_cloud()                 # the hosted dashboard builds no ledger, so there is nothing to read
-    if not in_cloud:
-        sec("Does it matter for your setups?")
-    if in_cloud:
-        pass
-    elif run is None or run.get("ev") is None or not len(run["ev"]):
-        note("Build the Setup ledger (Stocks > Setup ledger) with the VWAP family on, and this reads its setups, then "
-             "every family's trades by the AVWAP state on the signal day.")
-    else:
-        T1, T2 = aw_ledger_read(run["ev"], int(run.get("prm", {}).get("horizon", 10)))
-        cfg_ = {"trades": P_("trades", format="%d"), "dates": P_("dates", format="%d"), "er": P_("E[R]", format="%+.2f"),
-                "t": P_("t", format="%+.1f"), "win": P_("win rate", format="percent")}
-        if len(T1):
-            show_df(T1, column_config={"setup": st.column_config.TextColumn("setup", width="large"), **cfg_})
-        else:
-            note("The ledger has no VWAP trades: add the VWAP family and rebuild.")
-        if len(T2):
-            show_df(T2, height=min(520, 40 + 35 * len(T2)), column_config={"family": st.column_config.TextColumn("family"),
-                                                                       "state": st.column_config.TextColumn("AVWAP state at the signal"), **cfg_})
-            note("E[R] averaged by date with a Newey-West t. If a family's E[R] changes with the state by more than "
-                 "noise, the state is a filter for it; test it properly with the ledger's split 'AVWAP state'.")
-        elif "aw_state" not in run["ev"]:
-            note("This ledger was built before the AVWAP state existed: rebuild it to split every family by it.")
     with st.expander("How the anchored VWAP tab works"):
         st.markdown(AW_GUIDE)

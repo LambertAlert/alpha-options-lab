@@ -123,9 +123,6 @@ def gather_evidence(tk: str, cfg, ab, bars, bench_bars, stack, hits, frames, fm,
     if ff is not None and tk in ff.index:
         ev["flows"] = {k: ff.at[tk, k] for k in ("days_to_cover", "short_vol_ratio_5d", "opp_buys", "news_net", "events",
                                                    "earnings_8k_date") if k in ff.columns}
-    q = st.session_state.get("quality_res")
-    if q is not None and tk in q.index:
-        ev["quality"] = {"f_score": _n(q.at[tk, "f_score"], np.nan), "gross_prof": _n(q.at[tk, "gross_prof"], np.nan)}
     try:
         lb = lbr_snapshot(tk, tk, "stock", "RS", df.iloc[-320:])
         ev["lbr"] = {k: lb[k] for k in ("env", "taylor", "sma5_state", "sma_streak", "setups", "pc")}
@@ -497,7 +494,7 @@ def render_thesis(cfg, ab, bars, bench_bars, stack, hits, frames, fm, clim, mand
     else:
         note("Pick a ticker and setup, then draft. The card pulls the composite, calibration bucket, frog-in-the-pan, RS "
              "and 8-week location, cluster state, own-history stop/target odds, implied vs realized vol, the priced event, "
-             "dealer walls, flows and the market regime. Run Calibration and Filings & flows first for the fullest card.")
+             "dealer walls, flows and the market regime. Run calibration (sidebar, Kelly rules) and Filings & flows first for the fullest card.")
 
     sec("Thesis log and calibration")
     log = load_theses()

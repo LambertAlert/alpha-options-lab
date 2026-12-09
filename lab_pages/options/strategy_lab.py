@@ -357,7 +357,7 @@ def _strategy_expectancy(ev: pd.DataFrame) -> None:
                 "margin": P_(format="percent"), "avg_win": P_("avg win (R)", format="%.2f"), "avg_loss": P_("avg loss (R)", format="%.2f"),
                 "payoff": P_(format="%.2f"), "er": P_("E[R]", format="%+.3f"), "kelly": P_("Kelly (of risk)", format="percent"),
                 "skew": P_(format="%+.2f"), "tail5": P_("top 5% / net", format="percent")})
-    note("The same map the Expectancy & Kelly tab draws for share setups, so shares and options are read on one scale. "
+    note("The same expectancy map used for share setups, so shares and options are read on one scale. "
          "R here is P&L over the structure's worst loss. Short premium sits top left (wins often, pays little: Cook, "
          "Okumus), long calls and backspreads bottom right (wins rarely, pays a lot: Mai, Bender), butterflies in "
          "between (Saliba). Above the curve, the physical distribution beats the price; that is the edge, whichever "

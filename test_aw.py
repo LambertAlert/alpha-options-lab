@@ -203,13 +203,8 @@ tr = vws[vws["status"] == 0]
 check("most VWAP trades open over their stop", len(tr) > 0.6 * len(vws), (len(tr), len(vws)))
 pinch_on_reclaim = ev[(ev["setup"] == "vw:reclaim") & (ev["status"] == 0)]
 check("a reclaim is a close over the high's line", (pinch_on_reclaim["aw_hi_pos"] > 0).all())
-T1, T2 = L.aw_ledger_read(ev, 10)
-check("the ledger read: VWAP setups and every family by state", len(T1) >= 2 and len(T2) >= 3 and {"er", "t"} <= set(T2.columns),
-      (len(T1), len(T2)))
-check("registered: family, stops, Alphas-by-trade types, the ranker's inputs",
-      "VWAP" in L.LG_FAMILIES and all(L.LG_SETUPS[k][0] == "VWAP" for k in ("vw:reclaim", "vw:pull_lo", "vw:pull_ev", "vw:pinch"))
-      and all(k in L.AM_TYPES for k in L.LG_SETUPS if k.startswith("vw:")) and "aw_state" in L.RK_FEATURES
-      and all(L.LG_SETUPS[k][2] in L.LG_STOP_LABEL for k in L.LG_SETUPS) and "aw_state" in L.LG_SPLITS)
+check("registered: the VWAP family and its setups",
+      "VWAP" in L.LG_FAMILIES and all(L.LG_SETUPS[k][0] == "VWAP" for k in ("vw:reclaim", "vw:pull_lo", "vw:pull_ev", "vw:pinch")))
 
 print("The Brief and the breadth")
 ab = {"P": P, "asof": P["close"].index[-1]}

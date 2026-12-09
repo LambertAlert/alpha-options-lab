@@ -326,9 +326,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         if "shares_out" in df and "dollar_vol_m" in df and "close" in df:
             df["turnover"] = (df["dollar_vol_m"] * 1e6 / df["close"]) / df["shares_out"]
             df["turnover_regime"] = turnover_regime(df)
-    qq = st.session_state.get("quality_res")
-    if qq is not None and len(qq):
-        df = df.join(qq[["f_score", "gross_prof", "accruals"]], how="left")
     bc_cols = [c for c in uni.columns if c.startswith("bc_")]
     if bc_cols:
         df = df.join(uni.set_index("ticker")[bc_cols], how="left")
@@ -460,7 +457,7 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         have_bc = any(c.startswith("bc_") for c in df.columns)
         st.caption("Barchart options columns: " + ("found." if have_bc else
                    "not found; vol state comes from Vol desk scans and liquidity is estimated. Add them via the sidebar."))
-    with st.expander("Factors, flows, filings and quality"):
+    with st.expander("Factors, flows and filings"):
         cc = st.columns(4)
         rm_min = cc[0].slider("Min residual momentum pct", 0, 100, key="sc_rm")
         beta_rng = cc[0].slider("Market beta", -1.0, 4.0, step=0.1, key="sc_beta")
@@ -471,16 +468,11 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         svr_max = cc[2].slider("Max short-volume ratio (5d)", 0.0, 1.0, step=0.05, key="sc_svr", disabled=not have_flows)
         insider = cc[3].checkbox("Opportunistic insider buy (90d)", key="sc_ins", disabled=not have_flows)
         news_min = cc[3].slider("Min news net sentiment", -1.0, 1.0, step=0.1, key="sc_news", disabled=not have_flows)
-        have_q = "f_score" in df.columns
-        f_min = cc[0].slider("Min F-score", 0, 9, key="sc_f", disabled=not have_q)
-        gp_min = cc[1].slider("Min gross profit / assets", -0.2, 1.0, step=0.05, key="sc_gp", disabled=not have_q)
         tr_sel = cc[2].multiselect("Turnover regime", ["ST momentum (high turnover winner)", "ST momentum (high turnover loser)",
                                                        "ST reversal (low turnover loser)", "ST reversal (low turnover winner)"],
                                    key="sc_tr", disabled="turnover_regime" not in df.columns)
         if not have_flows:
             cc[3].caption("Load Stocks > Filings & flows to enable the flow filters.")
-        if not have_q:
-            cc[3].caption("Load Stocks > Quality to enable F-score and profitability.")
     with st.expander("Groups, lists and LBR"):
         cc = st.columns(3)
         themes = cc[0].multiselect("Theme", sorted(t for t in df["theme"].dropna().unique() if t), key="sc_theme")
@@ -591,10 +583,6 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
         m &= df["opp_buys"].fillna(0) > 0
     if have_flows and news_min > -1 and "news_net" in df:
         m &= df["news_net"].fillna(-1) >= news_min
-    if have_q and f_min:
-        m &= df["f_score"].fillna(0) >= f_min
-    if have_q and gp_min > -0.2:
-        m &= df["gross_prof"].fillna(-1) >= gp_min
     if tr_sel and "turnover_regime" in df:
         m &= df["turnover_regime"].isin(tr_sel)
     if lp_mode != "off" and "tl_full_age" in df:
@@ -669,7 +657,7 @@ def render_screener(cfg, uni, ab, bars, bench_bars, stack, hits, fm=None, vc=Non
             "fip", "fip_id", "pret_12_1", ext_col, "e8_rising", "peer_rs", "rs_nh_252", "in_8w_pocket",
             "chartmaster_pullback", "boxtrader_trigger", "pct_of_52w_high", "ret_1m", "rvol", "quiet_acc_days",
             "ep9_age", "adr20", "spread_bp", "ud50", "cluster", "ttt", "garp", "dip", "p_touch_3_21", "resid_mom_pct", "beta", "obv_slope", "cmf20",
-            "days_to_cover", "short_vol_ratio_5d", "opp_buys", "news_net", "turnover_regime", "f_score", "gross_prof",
+            "days_to_cover", "short_vol_ratio_5d", "opp_buys", "news_net", "turnover_regime",
             "vehicle", "vol_state", "bc_iv_pctl", "days_to_earn",
             "lp_type", "tl_full_age", "tl_short_age", "tl_deepvue_age", "risk_to_pad", "lp_spread6", "group_lp",
             "tl_power3_age", "tl_hve_age", "lbr_env", "lbr_route", "lbr_setup", "close"] + ([] if mc_active(mcf) else mc_cols) + ([] if vw_on else vw_cols)
@@ -1204,7 +1192,7 @@ def render_macd_panel(df: pd.DataFrame, res: pd.DataFrame, mcB: Optional[Dict[st
     note(why)
     if lgv_map:
         p_ = lgv.get("params") or {}
-        note(f"Ledger verdicts from Stocks > Setup ledger ({lgv.get('universe', '')}, {lgv.get('asof', '')}; "
+        note(f"Ledger verdicts from the Setup ledger that `python playbook.py nightly` builds ({lgv.get('universe', '')}, {lgv.get('asof', '')}; "
              f"{p_.get('tgt', '?')}R target, {p_.get('horizon', '?')}-session limit, {p_.get('mode', '?')} entry). "
              "PROVEN = beat same-date uptrend names with t >= 3, q <= 0.10 and a holdout that agrees.")
     elif lgv.get("verdicts"):
@@ -1290,7 +1278,7 @@ on MACD-V levels. Crosses and hooks use the classic histogram, which is what you
 * **Zero-line reversals (fly-by): untested in print.** No published study tests Rabil's patterns. The idea, buying
   a short pullback inside an intact uptrend, leans on two well-documented effects (12-1 momentum, Jegadeesh &
   Titman 1993; one-month reversal, Jegadeesh 1990), but that is a rationale, not evidence. Treat the four variants as
-  hypotheses until Stocks > Setup ledger scores them on the whole market.
+  hypotheses until the Setup ledger (`python playbook.py nightly`) scores them.
 * **The research use of MACD is different.** CTAs use volatility-normalized MACD over several time scales (8/24,
   16/48, 32/96) as a trend *strength* score (Baz et al. 2015), not as crossover signals. MACD-V in this screen is the same idea.
 

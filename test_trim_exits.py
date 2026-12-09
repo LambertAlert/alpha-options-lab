@@ -141,35 +141,8 @@ check("the plan reads as a sentence", "sell 1/3 at 2R" in L.sim_plan_txt(tr) and
 emaP = L.sim_ma_panel(pd.DataFrame({"a": np.arange(60, dtype=float)}), tr)
 check("EMA panel for the runner", emaP is not None and np.isnan(emaP[19, 0]) and np.isfinite(emaP[20, 0]))
 
-print("Stats and the stunted-winner check on simulated paths")
-rng = np.random.default_rng(5)
-m, Hn = 400, 90
-drift = np.where(rng.random(m) < 0.3, 0.012, -0.002)            # 30% of paths trend hard, the rest drift down
-lc = drift[:, None] + rng.normal(0, 0.015, (m, Hn))
-bank = {"lc": lc, "lo": np.zeros((m, Hn)), "lh": np.abs(rng.normal(0, 0.008, (m, Hn))) + np.maximum(lc, 0) * 0,
-        "ll": -np.abs(rng.normal(0, 0.008, (m, Hn))) + np.minimum(lc, 0) * 0, "vol": np.full(m, 2.0)}
-bank["lh"] = np.maximum(bank["lh"], lc) + 0.002
-bank["ll"] = np.minimum(bank["ll"], lc) - 0.002
-hist = {k: np.full(260, 50.0) for k in ("open", "high", "low", "close")}
-hist["high"], hist["low"] = hist["high"] * 1.01, hist["low"] * 0.99
-rl = {"mode": "next_open", "win": 1, "tgt": 2.0, "tlimit": 10, "trail": False, "kind": "chandelier", "trail_k": 3.0,
-      "trail_ma": 21, "cap": 3.0, "plan": "ledger"}
-a_led = L.sim_run_paths(bank, 2.0, hist, 48.5, rl, 10.0)
-a_trim = L.sim_run_paths(bank, 2.0, hist, 48.5, tr, 10.0)
-s_led, s_trim = L.sim_set_stats(a_led), L.sim_set_stats(a_trim)
-check("target plan: no trade beats ~2R", s_led["r_max"] <= 2.0 + 1e-9, s_led["r_max"])
-check("trim and trail: the best trades run far past 2R", s_trim["r_max"] > 4 and s_trim["r_top5"] > s_led["r_top5"] + 1,
-      (s_trim["r_max"], s_trim["r_top5"], s_led["r_top5"]))
-check("trim and trail: winners held longer than losers", s_trim["hold_win"] > s_trim["hold_loss"],
-      (s_trim["hold_win"], s_trim["hold_loss"]))
-check("trim and trail: some trades cut for not working, some trimmed",
-      0 < s_trim["p_cut"] < 1 and 0 < s_trim["p_trim"] < 1, (s_trim["p_cut"], s_trim["p_trim"]))
-check("stats: shares add up", abs(sum(s_trim[k] for k in ("p_target", "p_stop", "p_trail", "p_time", "p_open", "p_cut")) - 1) < 1e-9)
-check("stats: 3R+ share and average winner", s_trim["p_big"] > 0 and s_trim["r_win"] > 0 > s_trim["r_loss"])
-check("trimmed trades' R is at least a third of 2R minus costs when the rest stops at breakeven",
-      np.all(a_trim["r"][a_trim["trimmed"] & (a_trim["outcome"] == 3)] >= 2 / 3 - 2 * 10 / 1e4 * 50 / 1.5 - 1e-9))
-
 print("Relabeling the ledger")
+rng = np.random.default_rng(5)
 n_, k_ = 500, 12
 r_ = rng.normal(0.0008, 0.02, (n_, k_))
 C_ = 40 * np.exp(np.cumsum(r_, 0))

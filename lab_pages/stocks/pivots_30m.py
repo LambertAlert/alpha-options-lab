@@ -96,7 +96,7 @@ def render_pv(cfg, ab, bars: Dict[str, pd.DataFrame]) -> None:
         st.number_input("Skip entries whose stop is wider than (daily ATR)", 0.5, 5.0, step=0.25, key="pvx_max_risk_atr")
         st.number_input("Cooldown after an entry (sessions)", 1, 20, step=1, key="pvx_cd")
         st.number_input("Costs, bp a side", 0.0, 50.0, step=1.0, key="pvx_cost")
-        st.caption("Exits after day 1: change the plan in Stocks > Simulation > Exits.")
+        st.caption("Exits after day 1 follow the default trim-and-trail plan.")
     src_ok = cfg["source"] == "demo" or (cfg["source"] == "massive" and cfg.get("key"))
     go = c[2].button("Run the study", key="pvx_go", type="primary", disabled=not src_ok)
     if not src_ok:

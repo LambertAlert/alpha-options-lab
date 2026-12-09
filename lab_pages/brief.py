@@ -25,9 +25,9 @@ from alpha_options_lab import (
     fetch_overview, fetch_short, focus_card_html, fred_series, ga_brief_points, ga_group_table, ga_lab_state,
     ga_name_table, get_bars, hero_html, http_json, in_play_table, ipo_demo, ipo_endpoint, kpi_html, kpi_row,
     last_completed_session, lg_demo_market, lk_apply_caps, lk_caps, lk_demo_snapshot, lk_ep_gap, lk_fade, lk_features,
-    lk_live, lk_scan, lk_whole_panel, load_book, massive_get_all, mc_favored, mc_posture, md, memo, note,
-    panel_from_bars, sec, session_volume_frac, show_chart, show_df, sim_brief_pack, snap_asof, su_adr, su_candidates,
-    su_frame, su_rank, warnbox,
+    lk_live, lk_scan, lk_whole_panel, massive_get_all, mc_favored, mc_posture, md, memo, note, panel_from_bars, sec,
+    session_volume_frac, show_chart, show_df, sim_brief_pack, snap_asof, su_adr, su_candidates, su_frame, su_rank,
+    warnbox,
 )
 
 
@@ -268,53 +268,6 @@ def brief_levels(d: pd.DataFrame, live: Optional[Dict[str, float]] = None, today
     out = out[out["vs_last"].abs() <= 0.6]
     out["side"] = np.where(out["price"] > last, "resistance", "support")
     return out.sort_values("price", ascending=False).reset_index(drop=True)
-
-
-def trade_updates(book: pd.DataFrame, bars: Dict[str, pd.DataFrame], live: Optional[pd.DataFrame] = None) -> pd.DataFrame:
-    """Each share position against its entry and stop: R multiple, room to the stop in ATRs, distance from the 21-day,
-    and a plain action."""
-    rows = []
-    if book is None or book.empty or "ticker" not in book:
-        return pd.DataFrame()
-    sleeve = book["sleeve"].astype(str).str.lower() if "sleeve" in book else pd.Series("shares", index=book.index)
-    qty = pd.to_numeric(book["shares"], errors="coerce").fillna(0) if "shares" in book else pd.Series(0.0, index=book.index)
-    sh = book[sleeve.isin(["shares", "both"]) & qty.ne(0)]
-    for r in sh.itertuples():
-        t = str(r.ticker).upper()
-        d = bars.get(t)
-        if d is None or len(d) < 25:
-            rows.append({"ticker": t, "action": "no price history loaded"})
-            continue
-        last = float(d["close"].iloc[-1])
-        day = float(d["close"].iloc[-1] / d["close"].iloc[-2] - 1)
-        if live is not None and t in live.index:
-            last, day = float(live.at[t, "last"]), float(live.at[t, "chg"])
-        q, entry, stop = _n(r.shares), _n(r.entry, np.nan), _n(r.stop, np.nan)
-        side = 1 if q > 0 else -1
-        risk = (entry - stop) * side
-        R = (last - entry) * side / risk if risk > 0 else np.nan
-        tr = pd.concat([d["high"] - d["low"], (d["high"] - d["close"].shift()).abs(), (d["low"] - d["close"].shift()).abs()],
-                       axis=1).max(axis=1)
-        atr = float(tr.iloc[-20:].mean())
-        ema21 = float(d["close"].ewm(span=21, adjust=False).mean().iloc[-1])
-        room = (last - stop) * side / atr if atr > 0 and np.isfinite(stop) else np.nan
-        ext21 = (last - ema21) / atr if atr > 0 else np.nan
-        if np.isfinite(stop) and (last - stop) * side <= 0:
-            act = "STOP HIT: through the stop"
-        elif np.isfinite(room) and room < 1:
-            act = "Within 1 ATR of the stop"
-        elif np.isfinite(R) and R >= 2 and side * (stop - entry) < 0:
-            act = "Up 2R+: move the stop to breakeven"
-        elif side > 0 and np.isfinite(ext21) and ext21 >= 4:
-            act = f"{ext21:.0f} ATRs over the 21-day: consider a partial"
-        elif side > 0 and last < ema21:
-            act = "Below the 21-day EMA: tighten"
-        else:
-            act = "Holding"
-        rows.append({"ticker": t, "shares": q, "entry": entry, "stop": stop, "last": last, "day": day,
-                     "pnl": (last / entry - 1) * side if entry > 0 else np.nan, "R": R, "room_atr": room, "ext21_atr": ext21,
-                     "value": abs(q) * last, "action": act, "note": getattr(r, "note", "")})
-    return pd.DataFrame(rows)
 
 
 def sector_watch(bench_bars: Dict[str, pd.DataFrame], live: Optional[pd.DataFrame] = None) -> pd.DataFrame:
@@ -1551,9 +1504,6 @@ def render_brief(cfg, uni: pd.DataFrame, ab, bars: Dict[str, pd.DataFrame], benc
     spy_ch, spy_sub = _live_or_bar("SPY")
     qqq_ch, _ = _live_or_bar("QQQ")
     iwm_ch, _ = _live_or_bar("IWM")
-    book = load_book()
-    TU = trade_updates(book, {**bench_bars, **bars}, D if B["live"] else None)
-    n_alert = int(TU["action"].str.contains("STOP|Within|tighten", case=False).sum()) if len(TU) and "action" in TU else 0
     ton_u = ES["tonight"][ES["tonight"]["ticker"].isin(uni_set)] if len(ES["tonight"]) else ES["tonight"]
     tom_u = ES["tomorrow"][ES["tomorrow"]["ticker"].isin(uni_set)] if len(ES["tomorrow"]) else ES["tomorrow"]
     items1 = [kpi_html("SPY", f"{spy_ch:+.2%}" if np.isfinite(spy_ch) else "n/a",
@@ -1574,9 +1524,7 @@ def render_brief(cfg, uni: pd.DataFrame, ab, bars: Dict[str, pd.DataFrame], benc
                        f"of {len(cand)} moving 3%+; {(cand['ep_tier'] != '').sum()} EP tiers up, "
                        f"{(cand['down_tier'] != '').sum()} breakdowns"),
               kpi_html("Earnings", f"{len(ton_u)} tonight · {len(tom_u)} tomorrow",
-                       ("universe names; " + (e_src or "no earnings source")) if e_src else "no earnings source"),
-              kpi_html("Book", f"{len(TU)} positions" if len(TU) else "no share positions",
-                       f"{n_alert} need attention" if len(TU) else "add positions in the Book tab", "bad" if n_alert else "")]
+                       ("universe names; " + (e_src or "no earnings source")) if e_src else "no earnings source")]
     kpi_row(items1)
     kpi_row(items2)
 
@@ -1697,18 +1645,6 @@ def render_brief(cfg, uni: pd.DataFrame, ab, bars: Dict[str, pd.DataFrame], benc
                                                 "after_hours": N_(format="%.2f"), "minute": st.column_config.DatetimeColumn(format="HH:mm")})
         else:
             note("No universe name is 3% away from its close after hours (yet).")
-
-    # ---- trade updates
-    sec("Trade updates (share positions in the Book)")
-    if len(TU) and "R" in TU:
-        show_df(TU, column_config={"entry": N_(format="%.2f"), "stop": N_(format="%.2f"), "last": N_(format="%.2f"),
-                                   "day": N_("today", format="percent"), "pnl": N_("P&L", format="percent"),
-                                   "R": N_(format="%.1f"), "room_atr": N_("ATRs to stop", format="%.1f"),
-                                   "ext21_atr": N_("ATRs over 21d", format="%.1f"), "value": N_(format="dollar"),
-                                   "action": st.column_config.TextColumn(width="medium")})
-        note("R = gain divided by the risk at entry (entry minus stop). Options positions live in the Book tab.")
-    else:
-        note("No share positions in the Book. Add them in the Book tab and they will be marked here every morning.")
 
     # ---- macro, earnings, IPOs
     sec("Macro events (next 10 days, ET)")

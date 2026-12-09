@@ -154,7 +154,6 @@ check("ledger: the signal-day volume ratio is a feature", e9.at["A", "vol_ratio"
 R10 = L.lg_run(P, None, None, ("EP",), "12/26/9", {**prm, "min_price": 10.0}, "test")
 check("ledger: the $10 default floor drops nothing here (all planted names are $20)",
       set(R10["ev"].query("setup == 'ep:9m'")["ticker"]) == {"A", "F", "G", "H"})
-check("Expectancy & Kelly has a colour for EP", "EP" in L.EXP_FAMILY_COLOR)
 
 print("Today's brief: movers")
 D, mode = L.in_play_table({k: x.iloc[: i0 + 1] for k, x in P.items()}, today=dates[i0].date())

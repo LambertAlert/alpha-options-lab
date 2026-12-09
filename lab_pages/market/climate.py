@@ -239,8 +239,7 @@ timing signals.
 
 #### How to use it
 Sit, reroute or size, never which name. The Setup ledger records the style tape and the signature verdict for every
-trade (split by "Style tape" or "Ilmanen signature"), and the Trade ranker's full market context includes the style
-numbers, so you can test whether any of this helps your setups before trusting it.
+trade, so you can test whether any of this helps your setups before trusting it.
 
 #### Sources
 Antti Ilmanen, *Expected Returns: An Investor's Guide to Harvesting Market Rewards* (Wiley, 2011), chapters 8-10 and the
@@ -309,11 +308,11 @@ def render_ilmanen(ilm: Optional[Dict[str, Any]], fred: Optional[Dict[str, pd.Se
                              "bad" if hy["chg_1m"] > 0.5 or wide else "good" if hy["pct_3y"] <= 0.33 else ""))
     else:
         slow.append(kpi_html("Credit level (HYG / IEF)", f"{cp:.0%} pct" if np.isfinite(cp) else "n/a",
-                             "3-year percentile of the ratio; low = spreads wide. Load FRED in Macro for the spread itself",
+                             "3-year percentile of the ratio; low = spreads wide. Add a FRED key in the sidebar for the spread itself",
                              "bad" if cp <= 0.2 else "good" if cp >= 0.8 else ""))
     slow.append(kpi_html("Curve 10y-2y (FRED)", f"{cv['last']:+.2f}%" if cv else "load FRED",
                          ("inverted" if cv["last"] < 0 else "steep: term premium paid, better bond returns ahead" if cv["last"] >= 1
-                          else "flat") + f" · 1m {cv['chg_1m']:+.2f}" if cv else "Market > Macro loads it", "warn" if cv and cv["last"] < 0 else ""))
+                          else "flat") + f" · 1m {cv['chg_1m']:+.2f}" if cv else "add a FRED key in the sidebar", "warn" if cv and cv["last"] < 0 else ""))
     slow.append(kpi_html("Real yield 10y (FRED)", f"{rr['last']:.2f}%" if rr else "load FRED",
                          ("restrictive (War Room zone above 1.5%)" if rr["last"] > 1.5 else "not restrictive") + f" · 1m {rr['chg_1m']:+.2f}"
                          if rr else "DFII10, the War Room's real-rate gate", "warn" if rr and rr["last"] > 1.5 else ""))

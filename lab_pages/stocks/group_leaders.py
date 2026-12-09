@@ -570,9 +570,7 @@ def _ga_entropy_panel(S: Dict[str, Any], key: str, cache, sig, h: int, start_yea
             "diff": NC("rule minus rest", format="%+.2f"), "t": NC("NW t", format="%+.1f")})
         st.caption("A t above 2 in the narrow row and a positive narrow-minus-broad gap would say the rule earns its keep "
                    "mostly when a few groups lead. The regime is read on the signal date from the trailing year only. "
-                   "Each regime holds about a third of the dates, so the t's are wider than the full-sample one. The "
-                   "Setup ledger tests the same question with its own exits (split: Group leaders rule x leadership), "
-                   "and the Simulation tab can use the concentration as an indicator.")
+                   "Each regime holds about a third of the dates, so the t's are wider than the full-sample one.")
 
 
 def render_group_leaders(cfg, ab) -> None:

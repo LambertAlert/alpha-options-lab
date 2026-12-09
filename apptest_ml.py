@@ -1,5 +1,5 @@
-"""Headless sweep of Stocks > Breakout model (ORB) and Stocks > Learned ranker on demo data: build the trades, train
-and test (network and trees) with and without the alpha inputs, the alpha comparison, importance and PCA tables, both heads, today's breaks; train and test the ranker, every horizon of today's ranks."""
+"""Headless sweep of Stocks > Breakout model (ORB) on demo data: build the trades, train and test (network and trees)
+with and without the alpha inputs, the alpha comparison, importance and PCA tables, both heads, today's breaks."""
 import os, re, time, warnings; warnings.filterwarnings("ignore")
 os.environ["LAB_SOURCE"] = "demo"
 from streamlit.testing.v1 import AppTest
@@ -9,7 +9,7 @@ def E(at): return [str(e.value)[:400] for e in at.exception]
 def md(at): return " ".join(m.value for m in at.markdown)
 def frames(at): return [d.value for d in at.dataframe if hasattr(d.value, "columns")]
 def warns(at): return [m.value[:240] for m in at.markdown if "warnbox" in m.value
-                       and ("Breakout model:" in m.value or "Learned ranker:" in m.value or "PyTorch isn" in m.value)]
+                       and ("Breakout model:" in m.value or "PyTorch isn" in m.value)]
 def kpi(at, label):
     for m in at.markdown:
         if f"kpi-lbl'>{label}" in m.value:
@@ -60,14 +60,4 @@ at.button(key="obx_train").click().run(); ok(at, "orb train, base and PCA")
 va2 = [d for d in frames(at) if "t_vs_base" in d.columns and "inputs" in d.columns]
 assert va2 and set(va2[0]["inputs"]) == {"break inputs only", "+ alpha components (PCA)"}, "only the chosen sets"
 print("base + PCA only:", va2[0][["m", "inputs", "model", "status"]].to_dict("records")[:4], f"| {time.time() - t0:.0f}s")
-at.number_input(key="arx_years").set_value(3).run()
-at.number_input(key="arx_top").set_value(200).run()
-at.button(key="arx_go").click().run(); ok(at, "ranker")
-tb = [d for d in frames(at) if "method" in d.columns and "t_ic" in d.columns]
-assert tb and {"composite", "nn", "gbm", "ridge"} <= set(tb[0]["method"]), "every method"
-print(tb[0][["horizon", "method", "ic", "t_ic", "sharpe", "turnover"]].round(3).to_string(), f"| {time.time() - t0:.0f}s")
-vr = [d for d in frames(at) if "verdict" in d.columns and "horizon" in d.columns]
-print("verdicts:", vr[0][["horizon", "verdict"]].to_dict("records") if vr else None)
-for h in (5, 20, 10):
-    at.radio(key="arx_h").set_value(h).run(); ok(at, f"h{h}")
 print("exceptions:", E(at), f"| {time.time() - t0:.0f}s")
