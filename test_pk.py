@@ -206,7 +206,8 @@ for a_, b_ in zip(Fh["seq"][:3], Fh["seq"][1:4]):
 fin = D[D["out"] != ""]
 check("outcome nodes = the finished trades", N[N["row"] == "out"]["n"].sum() == len(fin) and len(fin) > 0.5 * len(D), (len(fin), len(D)))
 tn = N[(N["row"] == "trend") & (N["code"] == "s2")].iloc[0]
-check("node E[R] = mean R of its trades", abs(tn["er"] - fin[fin["trend"] == "s2"]["r"].mean()) < 1e-9)
+arr_s2 = fin[(fin["trend"] == "s2") & fin["arr_trend"].astype(bool)]
+check("node E[R] = mean R of the trades arriving into it", abs(tn["er"] - arr_s2["r"].mean()) < 1e-9, (tn["er"], arr_s2["r"].mean()))
 check("ring shares add to 1", np.allclose(N[N["trades"] > 0][[f"p_{o}" for o in L.PK_OUT]].sum(axis=1), 1.0))
 check("ran = R 2+, held = under 2", (fin[fin["out"] == "run"]["r"] >= 2).all() and (fin[fin["out"] == "held"]["r"] < 2).all())
 Ft = L.pk_flows(S, None, pd.DatetimeIndex([C.index[-1]]))
